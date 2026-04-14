@@ -29,3 +29,7 @@ dev = [
 [tool.mypy]
 strict = true
 files = ["."]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=promptverse --cov-report=term-missing --cov-fail-under=80"
