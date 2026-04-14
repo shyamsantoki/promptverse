@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Version control system for LLM prompts"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "click>=8.3.2",
+    "pyyaml>=6.0.3",
+]
 
 [build-system]
 requires = ["hatchling>=1.29.0"]
