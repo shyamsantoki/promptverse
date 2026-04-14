@@ -1,7 +1,7 @@
 [project]
 name = "promptverse"
 version = "0.1.0"
-description = "Add your description here"
+description = "Version control system for LLM prompts"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
