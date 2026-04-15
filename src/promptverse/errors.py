@@ -1,5 +1,6 @@
 """Error codes and the exception type raised by promptverse."""
 
+from collections.abc import Sequence
 from enum import StrEnum
 
 
@@ -61,3 +62,42 @@ class ErrorCode(StrEnum):
 
     WRITE_FAILED = "E_WRITE_FAILED"
     PATH_ESCAPE = "E_PATH_ESCAPE"
+
+
+class PromptverseError(Exception):
+    """A domain error with a stable code, a message and optional hints.
+
+    Commands raise it. The CLI layer prints it and chooses the exit code, so
+    core modules never print or exit on their own.
+
+    Attributes:
+        code: The stable identifier shown as ``error[CODE]``.
+        message: A one line description of what went wrong.
+        hints: Suggestions for fixing it, in the order they should be shown.
+    """
+
+    def __init__(
+        self, code: ErrorCode, message: str, hints: Sequence[str] = ()
+    ) -> None:
+        """Store the code, message and hints.
+
+        Args:
+            code: The error code.
+            message: A one line description of the failure.
+            hints: Zero or more suggestions for the user.
+        """
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.hints = tuple(hints)
+
+    def render(self) -> str:
+        """Format the error the way it is written to stderr.
+
+        Returns:
+            ``error[CODE]: message`` followed by one indented ``hint:`` line
+            for each hint.
+        """
+        lines = [f"error[{self.code}]: {self.message}"]
+        lines.extend(f"  hint: {hint}" for hint in self.hints)
+        return "\n".join(lines)
