@@ -1,0 +1,68 @@
+"""Version IDs: validation, parsing, formatting and generation."""
+
+import re
+from datetime import UTC, datetime
+
+from promptverse.errors import ErrorCode, PromptverseError
+
+ID_FORMAT = "%Y%m%dT%H%M%SZ"
+
+# [0-9] rather than \d, because \d also matches digits from other scripts.
+ID_PATTERN = re.compile(r"[0-9]{8}T[0-9]{6}Z")
+
+ID_EXAMPLE = "20251130T190234Z"
+
+
+def _bad_id(text: str) -> PromptverseError:
+    """Build the error for a text that is not a version ID.
+
+    Args:
+        text: The rejected text.
+
+    Returns:
+        An ``E_BAD_VERSION_ID`` error ready to be raised.
+    """
+    return PromptverseError(
+        ErrorCode.BAD_VERSION_ID,
+        f"'{text}' is not a valid version ID",
+        [f"IDs look like {ID_EXAMPLE} and must be a real UTC date and time"],
+    )
+
+
+def parse_id(text: str) -> datetime:
+    """Parse a version ID into the UTC time it encodes.
+
+    The pattern check comes first because ``strptime`` is lenient about digit
+    counts, and a valid ID must have exactly the fixed width.
+
+    Args:
+        text: The candidate ID, for example ``20251130T190234Z``.
+
+    Returns:
+        A timezone-aware datetime in UTC.
+
+    Raises:
+        PromptverseError: If the text is not a real UTC date and time in the ID format.
+    """
+    if not ID_PATTERN.fullmatch(text):
+        raise _bad_id(text)
+    try:
+        return datetime.strptime(text, ID_FORMAT).replace(tzinfo=UTC)
+    except ValueError as err:
+        raise _bad_id(text) from err
+
+
+def is_valid_id(text: str) -> bool:
+    """Tell whether text is a well-formed version ID.
+
+    Args:
+        text: The candidate ID.
+
+    Returns:
+        True if ``parse_id`` would accept it.
+    """
+    try:
+        parse_id(text)
+    except PromptverseError:
+        return False
+    return True
