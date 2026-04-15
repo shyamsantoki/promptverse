@@ -33,3 +33,12 @@ files = ["."]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=promptverse --cov-report=term-missing --cov-fail-under=80"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C90", "D"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
