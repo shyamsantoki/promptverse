@@ -1,7 +1,8 @@
 """Version IDs: validation, parsing, formatting and generation."""
 
 import re
-from datetime import UTC, datetime
+from collections.abc import Container
+from datetime import UTC, datetime, timedelta
 
 from promptverse.errors import ErrorCode, PromptverseError
 
@@ -11,6 +12,8 @@ ID_FORMAT = "%Y%m%dT%H%M%SZ"
 ID_PATTERN = re.compile(r"[0-9]{8}T[0-9]{6}Z")
 
 ID_EXAMPLE = "20251130T190234Z"
+
+ONE_SECOND = timedelta(seconds=1)
 
 
 def _bad_id(text: str) -> PromptverseError:
@@ -84,3 +87,29 @@ def format_id(moment: datetime) -> str:
     if moment.tzinfo is None:
         raise ValueError("format_id needs a timezone-aware datetime")
     return moment.astimezone(UTC).strftime(ID_FORMAT)
+
+
+def next_id(now: datetime, parent: str | None, taken: Container[str]) -> str:
+    """Choose the ID for a new version.
+
+    The ID is the current time to the second, pushed forward when needed so
+    that it sorts after its parent (this guards against clock skew between
+    machines) and does not collide with an existing version.
+
+    Args:
+        now: The current time, timezone-aware.
+        parent: The parent version's ID, or None when creating a root.
+        taken: The IDs already used in the prompt directory.
+
+    Returns:
+        A new, unused version ID.
+
+    Raises:
+        PromptverseError: If ``parent`` is not a valid version ID.
+    """
+    candidate = parse_id(format_id(now))
+    if parent is not None:
+        candidate = max(candidate, parse_id(parent) + ONE_SECOND)
+    while format_id(candidate) in taken:
+        candidate += ONE_SECOND
+    return format_id(candidate)
