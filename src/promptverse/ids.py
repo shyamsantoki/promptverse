@@ -66,3 +66,21 @@ def is_valid_id(text: str) -> bool:
     except PromptverseError:
         return False
     return True
+
+
+def format_id(moment: datetime) -> str:
+    """Format a point in time as a version ID, in UTC, to whole seconds.
+
+    Args:
+        moment: A timezone-aware datetime. Sub-second parts are dropped.
+
+    Returns:
+        The ID, for example ``20251130T190234Z``.
+
+    Raises:
+        ValueError: If the datetime has no timezone, because guessing the
+            local zone would produce a wrong ID on another machine.
+    """
+    if moment.tzinfo is None:
+        raise ValueError("format_id needs a timezone-aware datetime")
+    return moment.astimezone(UTC).strftime(ID_FORMAT)
