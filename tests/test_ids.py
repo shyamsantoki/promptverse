@@ -5,9 +5,11 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.ids import format_id, is_valid_id, parse_id
+from promptverse.ids import format_id, is_valid_id, next_id, parse_id
 
 ARABIC_INDIC_ID = "٢٠٢٥١١٣٠T١٩٠٢٣٤Z"
+
+NOW = datetime(2025, 11, 30, 19, 2, 34, 500_000, tzinfo=UTC)
 
 VALID_IDS = ["20251130T190234Z", "20240229T000000Z", "20251231T235959Z"]
 
@@ -85,3 +87,48 @@ def test_format_id_round_trips_through_parse_id() -> None:
     moment = datetime(2025, 11, 30, 19, 2, 34, tzinfo=UTC)
 
     assert parse_id(format_id(moment)) == moment
+
+
+def test_next_id_for_a_root_is_the_current_second() -> None:
+    """With no parent and nothing taken, the ID is simply the time."""
+    assert next_id(NOW, None, set()) == "20251130T190234Z"
+
+
+def test_next_id_keeps_the_time_when_it_is_after_the_parent() -> None:
+    """A parent in the past does not change the result."""
+    assert next_id(NOW, "20251130T100000Z", set()) == "20251130T190234Z"
+
+
+@pytest.mark.parametrize(
+    ("parent", "expected"),
+    [
+        ("20251130T190234Z", "20251130T190235Z"),
+        ("20251130T190300Z", "20251130T190301Z"),
+        ("20271231T000000Z", "20271231T000001Z"),
+    ],
+)
+def test_next_id_moves_one_second_past_a_parent_that_is_not_earlier(
+    parent: str, expected: str
+) -> None:
+    """A parent at or after the clock (skew) still sorts before the child."""
+    assert next_id(NOW, parent, set()) == expected
+
+
+def test_next_id_skips_ids_that_already_exist() -> None:
+    """Colliding IDs are bumped a second at a time until one is free."""
+    taken = {"20251130T190234Z", "20251130T190235Z"}
+
+    assert next_id(NOW, None, taken) == "20251130T190236Z"
+
+
+def test_next_id_carries_into_the_next_day() -> None:
+    """Adding a second at 23:59:59 rolls the date over."""
+    assert next_id(NOW, "20251130T235959Z", set()) == "20251201T000000Z"
+
+
+def test_next_id_rejects_a_malformed_parent() -> None:
+    """A parent that is not an ID is reported as a bad version ID."""
+    with pytest.raises(PromptverseError) as caught:
+        next_id(NOW, "not-an-id", set())
+
+    assert caught.value.code is ErrorCode.BAD_VERSION_ID
