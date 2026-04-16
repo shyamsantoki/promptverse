@@ -5,7 +5,14 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.ids import format_id, is_valid_id, next_id, parse_id
+from promptverse.ids import (
+    FixedClock,
+    SystemClock,
+    format_id,
+    is_valid_id,
+    next_id,
+    parse_id,
+)
 
 ARABIC_INDIC_ID = "٢٠٢٥١١٣٠T١٩٠٢٣٤Z"
 
@@ -132,3 +139,15 @@ def test_next_id_rejects_a_malformed_parent() -> None:
         next_id(NOW, "not-an-id", set())
 
     assert caught.value.code is ErrorCode.BAD_VERSION_ID
+
+
+def test_system_clock_reports_an_aware_utc_time() -> None:
+    """The real clock returns UTC, never a naive or local time."""
+    assert SystemClock().now().utcoffset() == timedelta(0)
+
+
+def test_fixed_clock_always_returns_its_moment() -> None:
+    """A fixed clock does not advance between calls."""
+    clock = FixedClock(NOW)
+
+    assert (clock.now(), clock.now()) == (NOW, NOW)
