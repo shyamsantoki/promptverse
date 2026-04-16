@@ -2,7 +2,9 @@
 
 import re
 from collections.abc import Container
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from promptverse.errors import ErrorCode, PromptverseError
 
@@ -113,3 +115,42 @@ def next_id(now: datetime, parent: str | None, taken: Container[str]) -> str:
     while format_id(candidate) in taken:
         candidate += ONE_SECOND
     return format_id(candidate)
+
+
+class Clock(Protocol):
+    """Source of the current time, injected so tests never patch globals."""
+
+    def now(self) -> datetime:
+        """Return the current time as a timezone-aware datetime."""
+        ...
+
+
+class SystemClock:
+    """The real clock."""
+
+    def now(self) -> datetime:
+        """Return the current time in UTC.
+
+        Returns:
+            A timezone-aware datetime.
+        """
+        return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class FixedClock:
+    """A clock that always reports the same moment.
+
+    Attributes:
+        moment: The timezone-aware time to report.
+    """
+
+    moment: datetime
+
+    def now(self) -> datetime:
+        """Return the fixed moment.
+
+        Returns:
+            The moment given at construction.
+        """
+        return self.moment
