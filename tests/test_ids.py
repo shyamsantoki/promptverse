@@ -6,8 +6,10 @@ import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.ids import (
+    FAKE_NOW_ENV,
     FixedClock,
     SystemClock,
+    clock_from_env,
     format_id,
     is_valid_id,
     next_id,
@@ -151,3 +153,28 @@ def test_fixed_clock_always_returns_its_moment() -> None:
     clock = FixedClock(NOW)
 
     assert (clock.now(), clock.now()) == (NOW, NOW)
+
+
+def test_clock_from_env_uses_the_system_clock_by_default() -> None:
+    """With no hook set, the real clock is used."""
+    assert isinstance(clock_from_env({}), SystemClock)
+
+
+def test_clock_from_env_treats_an_empty_value_as_unset() -> None:
+    """An empty variable, as left behind by some shells, does not fix the time."""
+    assert isinstance(clock_from_env({FAKE_NOW_ENV: ""}), SystemClock)
+
+
+def test_clock_from_env_fixes_the_time_from_the_hook() -> None:
+    """The hook value is parsed as an ID and frozen."""
+    clock = clock_from_env({FAKE_NOW_ENV: "20251130T190234Z"})
+
+    assert clock.now() == datetime(2025, 11, 30, 19, 2, 34, tzinfo=UTC)
+
+
+def test_clock_from_env_rejects_a_value_that_is_not_an_id() -> None:
+    """A malformed hook value fails loudly instead of being ignored."""
+    with pytest.raises(PromptverseError) as caught:
+        clock_from_env({FAKE_NOW_ENV: "yesterday"})
+
+    assert caught.value.code is ErrorCode.BAD_VERSION_ID
