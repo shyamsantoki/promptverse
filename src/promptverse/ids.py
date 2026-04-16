@@ -1,7 +1,7 @@
 """Version IDs: validation, parsing, formatting and generation."""
 
 import re
-from collections.abc import Container
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -16,6 +16,8 @@ ID_PATTERN = re.compile(r"[0-9]{8}T[0-9]{6}Z")
 ID_EXAMPLE = "20251130T190234Z"
 
 ONE_SECOND = timedelta(seconds=1)
+
+FAKE_NOW_ENV = "PROMPTVERSE_FAKE_NOW"
 
 
 def _bad_id(text: str) -> PromptverseError:
@@ -154,3 +156,24 @@ class FixedClock:
             The moment given at construction.
         """
         return self.moment
+
+
+def clock_from_env(environ: Mapping[str, str]) -> Clock:
+    """Pick the clock for this run.
+
+    ``PROMPTVERSE_FAKE_NOW`` is a test hook. When it holds a timestamp in ID
+    format, every command sees that moment as the current time.
+
+    Args:
+        environ: The environment variables, normally ``os.environ``.
+
+    Returns:
+        A fixed clock when the hook is set and not empty, else the system clock.
+
+    Raises:
+        PromptverseError: If the hook is set to something that is not an ID.
+    """
+    fake_now = environ.get(FAKE_NOW_ENV)
+    if not fake_now:
+        return SystemClock()
+    return FixedClock(parse_id(fake_now))
