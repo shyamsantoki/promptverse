@@ -1,6 +1,9 @@
 """The canonical hash that seals a version."""
 
+import hashlib
+import json
 import math
+from collections.abc import Mapping
 
 from promptverse.errors import ErrorCode, PromptverseError
 
@@ -76,3 +79,32 @@ def check_json_value(value: object, path: str = "config") -> None:
         _check_mapping(value, path)
         return
     raise _bad_value(path, f"{type(value).__name__} is not JSON compatible")
+
+
+def compute_hash(body: str, config: Mapping[str, object] | None) -> str:
+    """Compute the sha256 that seals a version.
+
+    Only the body and ``config`` are hashed. ``type``, ``message``, ``parent`` and
+    the seal fields are left out, so a command can rewrite ``parent`` without
+    breaking a seal. The hash is built from parsed values, not file bytes, so
+    reformatting the front matter never changes it.
+
+    Args:
+        body: The version body. Newlines are normalized first.
+        config: The ``config`` mapping, or None when the version has none.
+
+    Returns:
+        The digest as 64 lowercase hex characters.
+
+    Raises:
+        PromptverseError: If ``config`` holds a value that is not JSON compatible.
+    """
+    settings = dict(config or {})
+    check_json_value(settings)
+    payload = json.dumps(
+        {"body": normalize_newlines(body), "config": settings},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
