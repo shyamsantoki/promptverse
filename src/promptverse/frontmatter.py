@@ -1,5 +1,10 @@
 """Reading and writing files that start with a YAML front matter block."""
 
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import yaml
+
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.hashing import normalize_newlines
 
@@ -68,3 +73,63 @@ def split_front_matter(text: str, source: str) -> tuple[str, str]:
     if not has_separator:
         raise _bad_frontmatter(source, "the line after the closing '---' must be empty")
     return "\n".join(lines[1:closing]), "\n".join(lines[closing + 2 :])
+
+
+@dataclass(frozen=True)
+class Document:
+    """A file split into its front matter fields and its body.
+
+    Attributes:
+        meta: The front matter fields, in file order.
+        body: The text after the separator line, with LF newlines.
+    """
+
+    meta: Mapping[str, object]
+    body: str
+
+
+def _load_mapping(yaml_text: str, source: str) -> dict[str, object]:
+    """Load YAML text that must be a mapping with string keys.
+
+    Args:
+        yaml_text: The text between the delimiters.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The parsed fields, in file order.
+
+    Raises:
+        PromptverseError: With ``E_FRONTMATTER`` if the YAML is invalid, is not a
+            mapping, or has a key that is not a string.
+    """
+    try:
+        loaded: object = yaml.safe_load(yaml_text)
+    except yaml.YAMLError as err:
+        raise _bad_frontmatter(
+            source, f"front matter is not valid YAML ({err})"
+        ) from err
+    if not isinstance(loaded, dict):
+        raise _bad_frontmatter(source, "front matter must be a mapping of fields")
+    for key in loaded:
+        if not isinstance(key, str):
+            raise _bad_frontmatter(source, f"field name {key!r} is not a string")
+    return loaded
+
+
+def parse_document(text: str, source: str) -> Document:
+    """Parse a file into front matter fields and a body.
+
+    YAML is read with ``safe_load`` only, so nothing in a prompt file can run code.
+
+    Args:
+        text: The whole file.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The fields and the body.
+
+    Raises:
+        PromptverseError: With ``E_FRONTMATTER`` if the file breaks the format.
+    """
+    yaml_text, body = split_front_matter(text, source)
+    return Document(meta=_load_mapping(yaml_text, source), body=body)
