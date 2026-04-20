@@ -3,7 +3,7 @@
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.frontmatter import split_front_matter
+from promptverse.frontmatter import Document, parse_document, split_front_matter
 
 SOURCE = "20251130T190234Z.md"
 
@@ -82,3 +82,80 @@ def test_split_front_matter_rejects_broken_files(text: str, reason: str) -> None
         ErrorCode.FRONTMATTER,
         f"{SOURCE}: {reason}",
     )
+
+
+def test_parse_document_reads_fields_and_body() -> None:
+    """A version file parses into its fields and its body."""
+    text = (
+        "---\ntype: fix\nmessage: added an example\nparent: 20251130T190234Z\n"
+        "config:\n  model: gpt-4o\n  temperature: 0.2\n---\n\nAsk: ${question}\n"
+    )
+
+    assert parse_document(text, SOURCE) == Document(
+        meta={
+            "type": "fix",
+            "message": "added an example",
+            "parent": "20251130T190234Z",
+            "config": {"model": "gpt-4o", "temperature": 0.2},
+        },
+        body="Ask: ${question}\n",
+    )
+
+
+def test_parse_document_keeps_field_order() -> None:
+    """Fields come back in the order they appear in the file."""
+    document = parse_document("---\nz: 1\na: 2\nm: 3\n---\n\n", SOURCE)
+
+    assert list(document.meta) == ["z", "a", "m"]
+
+
+def test_parse_document_does_not_run_yaml_tags() -> None:
+    """Python object tags are refused by safe_load instead of being executed."""
+    text = "---\ntype: !!python/object/apply:os.getcwd []\n---\n\nbody"
+
+    with pytest.raises(PromptverseError) as caught:
+        parse_document(text, SOURCE)
+
+    assert caught.value.code is ErrorCode.FRONTMATTER
+
+
+@pytest.mark.parametrize(
+    ("front_matter", "reason"),
+    [
+        ("- a\n- b", "front matter must be a mapping of fields"),
+        ("just text", "front matter must be a mapping of fields"),
+        ("", "front matter must be a mapping of fields"),
+        ("no: 1", "field name False is not a string"),
+        ("1: one", "field name 1 is not a string"),
+    ],
+)
+def test_parse_document_rejects_front_matter_that_is_not_a_string_keyed_mapping(
+    front_matter: str, reason: str
+) -> None:
+    """Lists, scalars, empty blocks and non-string keys raise E_FRONTMATTER."""
+    text = f"---\n{front_matter}\n---\n\nbody" if front_matter else "---\n---\n\nbody"
+
+    with pytest.raises(PromptverseError) as caught:
+        parse_document(text, SOURCE)
+
+    assert (caught.value.code, caught.value.message) == (
+        ErrorCode.FRONTMATTER,
+        f"{SOURCE}: {reason}",
+    )
+
+
+def test_parse_document_reports_yaml_syntax_errors() -> None:
+    """Broken YAML raises E_FRONTMATTER and names the file."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_document("---\nkey: [unclosed\n---\n\nbody", SOURCE)
+
+    assert caught.value.code is ErrorCode.FRONTMATTER
+    assert caught.value.message.startswith(f"{SOURCE}: front matter is not valid YAML")
+
+
+def test_parse_document_passes_split_errors_through() -> None:
+    """A missing separator is reported by the splitting step."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_document("---\ntype: fix\n---\nbody", SOURCE)
+
+    assert caught.value.code is ErrorCode.FRONTMATTER
