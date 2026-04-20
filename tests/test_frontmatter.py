@@ -3,7 +3,12 @@
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.frontmatter import Document, parse_document, split_front_matter
+from promptverse.frontmatter import (
+    Document,
+    parse_document,
+    render_document,
+    split_front_matter,
+)
 
 SOURCE = "20251130T190234Z.md"
 
@@ -162,3 +167,60 @@ def test_parse_document_passes_split_errors_through() -> None:
         parse_document("---\ntype: fix\n---\nbody", SOURCE)
 
     assert caught.value.code is ErrorCode.FRONTMATTER
+
+
+VERSION_FILE = (
+    "---\n"
+    "type: fix\n"
+    "message: added example to improve answer accuracy\n"
+    "parent: 20251130T190234Z\n"
+    "config:\n"
+    "  model: gpt-4o\n"
+    "  temperature: 0.2\n"
+    "---\n"
+    "\n"
+    "You are an onboarding assistant. Ask the user: ${question}\n"
+)
+
+
+def test_render_document_writes_the_documented_layout() -> None:
+    """Fields in block style, then the delimiter, a blank line and the body."""
+    document = parse_document(VERSION_FILE, SOURCE)
+
+    assert render_document(document) == VERSION_FILE
+
+
+def test_render_document_keeps_the_given_field_order() -> None:
+    """Fields are not sorted."""
+    document = Document(meta={"z": 1, "a": 2}, body="x")
+
+    assert render_document(document) == "---\nz: 1\na: 2\n---\n\nx"
+
+
+def test_render_document_writes_non_ascii_text_unescaped() -> None:
+    """Accented characters stay readable in the file."""
+    document = Document(meta={"message": "caf\u00e9 \u2713"}, body="")
+
+    assert "message: caf\u00e9 \u2713\n" in render_document(document)
+
+
+def test_render_document_does_not_wrap_a_long_message() -> None:
+    """A 200 character message stays on one line."""
+    message = "word " * 39 + "end"
+    document = Document(meta={"message": message}, body="")
+
+    assert f"message: {message}\n" in render_document(document)
+
+
+def test_render_document_quotes_text_that_yaml_would_misread() -> None:
+    """A string such as ``yes`` or ``1.0`` survives a round trip as text."""
+    document = Document(meta={"a": "yes", "b": "1.0", "c": "null"}, body="")
+
+    assert parse_document(render_document(document), SOURCE) == document
+
+
+def test_render_document_writes_lf_newlines_in_the_body() -> None:
+    """A body with CRLF newlines is written with LF."""
+    assert render_document(Document(meta={"a": 1}, body="x\r\ny\r\n")).endswith(
+        "\n\nx\ny\n"
+    )
