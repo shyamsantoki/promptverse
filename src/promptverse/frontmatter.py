@@ -9,7 +9,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.hashing import normalize_newlines
 
 DELIMITER = "---"
-BOM = "﻿"
+BOM = "\ufeff"
 
 
 def _bad_frontmatter(source: str, reason: str) -> PromptverseError:
