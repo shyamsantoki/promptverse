@@ -47,7 +47,10 @@ def test_split_front_matter_tolerates_trailing_spaces_on_the_closing_line() -> N
 
 def test_split_front_matter_strips_a_leading_bom() -> None:
     """A byte order mark before the opening delimiter is ignored."""
-    assert split_front_matter("﻿---\na: 1\n---\n\nbody", SOURCE) == ("a: 1", "body")
+    assert split_front_matter("\ufeff---\na: 1\n---\n\nbody", SOURCE) == (
+        "a: 1",
+        "body",
+    )
 
 
 def test_split_front_matter_gives_the_same_result_for_crlf_files() -> None:
