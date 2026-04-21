@@ -1,5 +1,6 @@
 """Data types for prompts and versions, and checks on their fields."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -9,6 +10,8 @@ ROOT_PARENT = "ROOT"
 ROOT_TYPE = "initial"
 
 REQUIRED_FIELDS = ("type", "message", "parent")
+
+TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,23}")
 
 FIELDS_HINT = "a version file needs type, message and parent in its front matter"
 
@@ -85,3 +88,57 @@ class Version:
     def is_sealed(self) -> bool:
         """Tell whether the version carries a seal, so its content is locked."""
         return self.sha256 is not None
+
+
+def _field_error(source: str, name: str, problem: str) -> PromptverseError:
+    """Build the error for a field with a wrong type or value.
+
+    Args:
+        source: A name for the file, used as the message prefix.
+        name: The field name.
+        problem: What is wrong, as a phrase that follows the field name.
+
+    Returns:
+        An ``E_FIELD`` error ready to be raised.
+    """
+    return PromptverseError(ErrorCode.FIELD, f"{source}: field '{name}' {problem}")
+
+
+def _text_field(meta: Mapping[str, object], name: str, source: str) -> str:
+    """Read a field that must be text.
+
+    Args:
+        meta: The front matter fields.
+        name: The field to read. It must be present.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The field value.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if the value is not text.
+    """
+    value = meta[name]
+    if not isinstance(value, str):
+        raise _field_error(source, name, f"must be text, not {type(value).__name__}")
+    return value
+
+
+def _check_type(value: str, source: str) -> str:
+    """Check the ``type`` field.
+
+    Args:
+        value: The field value.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The value, unchanged.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is not ``initial`` or a type name.
+    """
+    if value != ROOT_TYPE and not TYPE_PATTERN.fullmatch(value):
+        raise _field_error(
+            source, "type", f"must be lower case letters, digits, _ or -, not '{value}'"
+        )
+    return value
