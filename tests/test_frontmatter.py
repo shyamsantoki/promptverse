@@ -133,7 +133,6 @@ def test_parse_document_does_not_run_yaml_tags() -> None:
     [
         ("- a\n- b", "front matter must be a mapping of fields"),
         ("just text", "front matter must be a mapping of fields"),
-        ("", "front matter must be a mapping of fields"),
         ("no: 1", "field name False is not a string"),
         ("1: one", "field name 1 is not a string"),
     ],
@@ -141,16 +140,22 @@ def test_parse_document_does_not_run_yaml_tags() -> None:
 def test_parse_document_rejects_front_matter_that_is_not_a_string_keyed_mapping(
     front_matter: str, reason: str
 ) -> None:
-    """Lists, scalars, empty blocks and non-string keys raise E_FRONTMATTER."""
-    text = f"---\n{front_matter}\n---\n\nbody" if front_matter else "---\n---\n\nbody"
-
+    """Lists, scalars and non-string keys raise E_FRONTMATTER."""
     with pytest.raises(PromptverseError) as caught:
-        parse_document(text, SOURCE)
+        parse_document(f"---\n{front_matter}\n---\n\nbody", SOURCE)
 
     assert (caught.value.code, caught.value.message) == (
         ErrorCode.FRONTMATTER,
         f"{SOURCE}: {reason}",
     )
+
+
+@pytest.mark.parametrize("front_matter", ["", "# nothing here yet", "\n\n"])
+def test_parse_document_reads_an_empty_block_as_no_fields(front_matter: str) -> None:
+    """An empty block, or one with only comments, has no fields and keeps the body."""
+    document = parse_document(f"---\n{front_matter}\n---\n\nbody", SOURCE)
+
+    assert document == Document(meta={}, body="body")
 
 
 def test_parse_document_reports_yaml_syntax_errors() -> None:
