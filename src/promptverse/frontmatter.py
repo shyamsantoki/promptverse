@@ -94,12 +94,16 @@ class Document:
 def _load_mapping(yaml_text: str, source: str) -> dict[str, object]:
     """Load YAML text that must be a mapping with string keys.
 
+    An empty block, or one that only holds comments, means no fields. A file
+    that needs fields reports the missing ones itself, which gives a clearer
+    message than a front matter error would.
+
     Args:
         yaml_text: The text between the delimiters.
         source: A name for the file, used in error messages.
 
     Returns:
-        The parsed fields, in file order.
+        The parsed fields, in file order. Empty for an empty block.
 
     Raises:
         PromptverseError: With ``E_FRONTMATTER`` if the YAML is invalid, is not a
@@ -111,6 +115,8 @@ def _load_mapping(yaml_text: str, source: str) -> dict[str, object]:
         raise _bad_frontmatter(
             source, f"front matter is not valid YAML ({err})"
         ) from err
+    if loaded is None:
+        return {}
     if not isinstance(loaded, dict):
         raise _bad_frontmatter(source, "front matter must be a mapping of fields")
     for key in loaded:
