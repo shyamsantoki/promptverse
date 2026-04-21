@@ -1,10 +1,12 @@
 """Tests for version field checks."""
 
+from dataclasses import replace
+
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
-from promptverse.model import missing_fields, require_fields
+from promptverse.model import Version, missing_fields, require_fields
 
 SOURCE = "20251130T190234Z.md"
 
@@ -81,3 +83,31 @@ def test_an_empty_front_matter_block_reports_all_three_fields() -> None:
         "missing required fields: type, message, parent\n"
         "  hint: a version file needs type, message and parent in its front matter"
     )
+
+
+DRAFT = Version(
+    id="20251201T101500Z",
+    type="fix",
+    message="added example",
+    parent="20251130T190234Z",
+    body="text\n",
+)
+
+
+def test_a_version_with_no_parent_is_the_root() -> None:
+    """Only a version whose parent is None is a root."""
+    assert replace(DRAFT, parent=None).is_root
+    assert not DRAFT.is_root
+
+
+def test_a_version_is_sealed_when_it_has_a_hash() -> None:
+    """A draft has no hash, a sealed version does."""
+    sealed = replace(DRAFT, sha256="a" * 64, sealed_at="20251204T163000Z")
+
+    assert not DRAFT.is_sealed
+    assert sealed.is_sealed
+
+
+def test_a_version_defaults_to_no_config_and_no_extra_fields() -> None:
+    """Optional fields start empty."""
+    assert (DRAFT.config, DRAFT.extra) == (None, {})
