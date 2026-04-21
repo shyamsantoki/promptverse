@@ -9,6 +9,7 @@ from promptverse.frontmatter import (
     render_document,
     split_front_matter,
 )
+from promptverse.hashing import compute_hash
 
 SOURCE = "20251130T190234Z.md"
 
@@ -224,3 +225,44 @@ def test_render_document_writes_lf_newlines_in_the_body() -> None:
     assert render_document(Document(meta={"a": 1}, body="x\r\ny\r\n")).endswith(
         "\n\nx\ny\n"
     )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "",
+        "plain\n",
+        "no final newline",
+        "\n\nleading blank lines\n",
+        "before\n---\nafter\n---\n",
+        "---\n",
+        "trailing spaces   \n\n\n",
+        "caf\u00e9 \u2713 ${name}\n",
+    ],
+)
+def test_a_body_round_trips_unchanged_and_keeps_its_hash(body: str) -> None:
+    """Writing then parsing gives the same body, so the seal still verifies."""
+    document = Document(meta={"type": "fix", "config": {"model": "gpt-4o"}}, body=body)
+
+    parsed = parse_document(render_document(document), SOURCE)
+
+    assert parsed.body == body
+    assert compute_hash(parsed.body, {"model": "gpt-4o"}) == compute_hash(
+        body, {"model": "gpt-4o"}
+    )
+
+
+def test_a_sealed_version_round_trips_with_all_fields() -> None:
+    """Seal fields are strings and come back unchanged."""
+    document = Document(
+        meta={
+            "type": "initial",
+            "message": "Initial version",
+            "parent": "ROOT",
+            "sha256": "1" * 64,
+            "sealed_at": "20251204T163000Z",
+        },
+        body="text\n",
+    )
+
+    assert parse_document(render_document(document), SOURCE) == document
