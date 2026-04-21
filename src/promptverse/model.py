@@ -1,8 +1,12 @@
 """Data types for prompts and versions, and checks on their fields."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from promptverse.errors import ErrorCode, PromptverseError
+
+ROOT_PARENT = "ROOT"
+ROOT_TYPE = "initial"
 
 REQUIRED_FIELDS = ("type", "message", "parent")
 
@@ -44,3 +48,40 @@ def require_fields(meta: Mapping[str, object], source: str) -> None:
         f"{source}: missing required {noun}: {', '.join(missing)}",
         [FIELDS_HINT],
     )
+
+
+@dataclass(frozen=True)
+class Version:
+    """One version of a prompt: a full snapshot of its text.
+
+    Attributes:
+        id: The version ID, which is also the file name without ``.md``.
+        type: ``initial`` for the root, otherwise one of the configured types.
+        message: A one line description of the change.
+        parent: The parent version's ID, or None for the root.
+        body: The prompt text, with LF newlines.
+        config: Settings that travel with the prompt, or None when there are none.
+        sha256: The seal hash, or None for a draft.
+        sealed_at: When the version was sealed, as an ID-format timestamp, or None.
+        extra: Unknown front matter fields, kept so a rewrite loses nothing.
+    """
+
+    id: str
+    type: str
+    message: str
+    parent: str | None
+    body: str
+    config: Mapping[str, object] | None = None
+    sha256: str | None = None
+    sealed_at: str | None = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+    @property
+    def is_root(self) -> bool:
+        """Tell whether this is the first version of its prompt."""
+        return self.parent is None
+
+    @property
+    def is_sealed(self) -> bool:
+        """Tell whether the version carries a seal, so its content is locked."""
+        return self.sha256 is not None
