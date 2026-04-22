@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.frontmatter import Document
 from promptverse.ids import is_valid_id
 
 ROOT_PARENT = "ROOT"
@@ -187,3 +188,28 @@ def _parse_parent(value: str, source: str) -> str | None:
             source, "parent", f"must be ROOT or a version ID, not '{value}'"
         )
     return value
+
+
+def version_from_document(version_id: str, document: Document, source: str) -> Version:
+    """Turn a parsed version file into a validated Version.
+
+    Args:
+        version_id: The ID from the file name.
+        document: The parsed front matter and body.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The version.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if a required field is missing or has a
+            wrong type or value.
+    """
+    require_fields(document.meta, source)
+    return Version(
+        id=version_id,
+        type=_check_type(_text_field(document.meta, "type", source), source),
+        message=_check_message(_text_field(document.meta, "message", source), source),
+        parent=_parse_parent(_text_field(document.meta, "parent", source), source),
+        body=document.body,
+    )
