@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.ids import is_valid_id
 
 ROOT_PARENT = "ROOT"
 ROOT_TYPE = "initial"
@@ -12,6 +13,7 @@ ROOT_TYPE = "initial"
 REQUIRED_FIELDS = ("type", "message", "parent")
 
 TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,23}")
+MESSAGE_MAX_LENGTH = 200
 
 FIELDS_HINT = "a version file needs type, message and parent in its front matter"
 
@@ -140,5 +142,48 @@ def _check_type(value: str, source: str) -> str:
     if value != ROOT_TYPE and not TYPE_PATTERN.fullmatch(value):
         raise _field_error(
             source, "type", f"must be lower case letters, digits, _ or -, not '{value}'"
+        )
+    return value
+
+
+def _check_message(value: str, source: str) -> str:
+    """Check the ``message`` field.
+
+    Args:
+        value: The field value.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The value, unchanged.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is empty, too long or multi-line.
+    """
+    if not value.strip() or "\n" in value:
+        raise _field_error(source, "message", "must be one non-empty line")
+    if len(value) > MESSAGE_MAX_LENGTH:
+        problem = f"is {len(value)} characters, the limit is {MESSAGE_MAX_LENGTH}"
+        raise _field_error(source, "message", problem)
+    return value
+
+
+def _parse_parent(value: str, source: str) -> str | None:
+    """Check the ``parent`` field.
+
+    Args:
+        value: The field value.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        None for the root, otherwise the parent's version ID.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is neither ROOT nor a version ID.
+    """
+    if value == ROOT_PARENT:
+        return None
+    if not is_valid_id(value):
+        raise _field_error(
+            source, "parent", f"must be ROOT or a version ID, not '{value}'"
         )
     return value
