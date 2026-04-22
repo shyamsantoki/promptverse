@@ -6,7 +6,12 @@ import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
-from promptverse.model import Version, missing_fields, require_fields
+from promptverse.model import (
+    Version,
+    missing_fields,
+    require_fields,
+    version_from_document,
+)
 
 SOURCE = "20251130T190234Z.md"
 
@@ -111,3 +116,96 @@ def test_a_version_is_sealed_when_it_has_a_hash() -> None:
 def test_a_version_defaults_to_no_config_and_no_extra_fields() -> None:
     """Optional fields start empty."""
     assert (DRAFT.config, DRAFT.extra) == (None, {})
+
+
+TYPE_PROBLEM = "field 'type' must be lower case letters, digits, _ or -, "
+
+
+def parse_version(text: str) -> Version:
+    """Parse version file text the way the store will."""
+    return version_from_document(
+        "20251201T101500Z", parse_document(text, SOURCE), SOURCE
+    )
+
+
+def header(**fields: str) -> str:
+    """Build a version file with the given front matter lines and a short body."""
+    lines = "".join(f"{name}: {value}\n" for name, value in fields.items())
+    return f"---\n{lines}---\n\nbody\n"
+
+
+def test_version_from_document_reads_the_required_fields_and_body() -> None:
+    """A complete header becomes a draft Version."""
+    text = header(type="fix", message="added example", parent="20251130T190234Z")
+
+    assert parse_version(text) == Version(
+        id="20251201T101500Z",
+        type="fix",
+        message="added example",
+        parent="20251130T190234Z",
+        body="body\n",
+    )
+
+
+def test_version_from_document_maps_the_root_parent_to_none() -> None:
+    """``parent: ROOT`` and ``type: initial`` make a root."""
+    version = parse_version(
+        header(type="initial", message="Initial version", parent="ROOT")
+    )
+
+    assert version.is_root
+    assert version.parent is None
+
+
+def test_version_from_document_reports_missing_fields_first() -> None:
+    """Missing fields are listed before any value is checked."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_version(header(type="fix"))
+
+    assert caught.value.message == f"{SOURCE}: missing required fields: message, parent"
+
+
+@pytest.mark.parametrize(
+    ("fields", "problem"),
+    [
+        (
+            {"type": "Fix"},
+            "field 'type' must be lower case letters, digits, _ or -, not 'Fix'",
+        ),
+        (
+            {"type": "1fix"},
+            "field 'type' must be lower case letters, digits, _ or -, not '1fix'",
+        ),
+        ({"type": "a" * 25}, TYPE_PROBLEM + f"not '{'a' * 25}'"),
+        ({"message": "'  '"}, "field 'message' must be one non-empty line"),
+        ({"message": '"one\\ntwo"'}, "field 'message' must be one non-empty line"),
+        ({"message": "x" * 201}, "field 'message' is 201 characters, the limit is 200"),
+        ({"parent": "root"}, "field 'parent' must be ROOT or a version ID, not 'root'"),
+        (
+            {"parent": "20251139T190234Z"},
+            "field 'parent' must be ROOT or a version ID, not '20251139T190234Z'",
+        ),
+        ({"type": "123"}, "field 'type' must be text, not int"),
+        ({"message": "[a, b]"}, "field 'message' must be text, not list"),
+    ],
+)
+def test_version_from_document_rejects_bad_required_values(
+    fields: dict[str, str], problem: str
+) -> None:
+    """A wrong type or value raises E_FIELD naming the field and the file."""
+    values = {"type": "fix", "message": "ok", "parent": "ROOT", **fields}
+
+    with pytest.raises(PromptverseError) as caught:
+        parse_version(header(**values))
+
+    assert (caught.value.code, caught.value.message) == (
+        ErrorCode.FIELD,
+        f"{SOURCE}: {problem}",
+    )
+
+
+def test_version_from_document_accepts_a_message_of_exactly_200_characters() -> None:
+    """The limit is inclusive."""
+    version = parse_version(header(type="fix", message="x" * 200, parent="ROOT"))
+
+    assert len(version.message) == 200
