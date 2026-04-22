@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import Document
+from promptverse.hashing import check_json_value
 from promptverse.ids import is_valid_id
 
 ROOT_PARENT = "ROOT"
@@ -190,6 +191,36 @@ def _parse_parent(value: str, source: str) -> str | None:
     return value
 
 
+def _config_field(
+    meta: Mapping[str, object], source: str
+) -> Mapping[str, object] | None:
+    """Read the optional ``config`` field.
+
+    Args:
+        meta: The front matter fields.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The settings mapping, or None when the field is absent or empty.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is not a mapping, or
+            ``E_CONFIG_VALUE`` if a value inside it is not JSON compatible.
+    """
+    value = meta.get("config")
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise _field_error(
+            source, "config", f"must be a mapping, not {type(value).__name__}"
+        )
+    try:
+        check_json_value(value)
+    except PromptverseError as err:
+        raise PromptverseError(err.code, f"{source}: {err.message}", err.hints) from err
+    return value
+
+
 def version_from_document(version_id: str, document: Document, source: str) -> Version:
     """Turn a parsed version file into a validated Version.
 
@@ -212,4 +243,5 @@ def version_from_document(version_id: str, document: Document, source: str) -> V
         message=_check_message(_text_field(document.meta, "message", source), source),
         parent=_parse_parent(_text_field(document.meta, "parent", source), source),
         body=document.body,
+        config=_config_field(document.meta, source),
     )
