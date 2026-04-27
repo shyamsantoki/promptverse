@@ -1,16 +1,17 @@
-"""Tests for version field checks."""
+"""Tests for versions and their front matter fields."""
 
 from dataclasses import replace
 
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.frontmatter import parse_document
+from promptverse.frontmatter import parse_document, render_document
 from promptverse.model import (
     Version,
     missing_fields,
     require_fields,
     version_from_document,
+    version_to_document,
 )
 
 SOURCE = "20251130T190234Z.md"
@@ -360,3 +361,44 @@ def test_version_from_document_has_no_extra_fields_for_a_plain_header() -> None:
     version = parse_version(sealed_text(sha256=DIGEST, sealed_at=SEALED_AT))
 
     assert version.extra == {}
+
+
+SEALED_FILE = (
+    "---\n"
+    "type: fix\n"
+    "message: added example to improve answer accuracy\n"
+    "parent: 20251130T190234Z\n"
+    "config:\n"
+    "  model: gpt-4o\n"
+    "  temperature: 0.2\n"
+    f"sha256: {DIGEST}\n"
+    f"sealed_at: {SEALED_AT}\n"
+    "owner: ana\n"
+    "---\n"
+    "\n"
+    "You are an onboarding assistant. Ask the user: ${question}\n"
+)
+
+
+def test_a_sealed_version_file_survives_a_read_and_write_byte_for_byte() -> None:
+    """Reading then writing reproduces the file, including field order and extras."""
+    version = parse_version(SEALED_FILE)
+
+    assert render_document(version_to_document(version)) == SEALED_FILE
+
+
+def test_version_to_document_writes_the_root_parent_as_root() -> None:
+    """A parent of None is written as ``ROOT``."""
+    root = replace(DRAFT, type="initial", parent=None)
+
+    assert version_to_document(root).meta["parent"] == "ROOT"
+
+
+def test_version_to_document_leaves_out_absent_optional_fields() -> None:
+    """A draft with no config writes only the three required fields."""
+    assert list(version_to_document(DRAFT).meta) == ["type", "message", "parent"]
+
+
+def test_version_to_document_keeps_an_empty_config_mapping() -> None:
+    """``config: {}`` is a value, so it is not dropped like a missing config."""
+    assert version_to_document(replace(DRAFT, config={})).meta["config"] == {}
