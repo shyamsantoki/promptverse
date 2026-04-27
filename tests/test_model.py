@@ -209,3 +209,51 @@ def test_version_from_document_accepts_a_message_of_exactly_200_characters() -> 
     version = parse_version(header(type="fix", message="x" * 200, parent="ROOT"))
 
     assert len(version.message) == 200
+
+
+def test_version_from_document_reads_the_config_mapping() -> None:
+    """Settings are kept as written, nested values included."""
+    text = (
+        "---\ntype: fix\nmessage: m\nparent: ROOT\n"
+        "config:\n  model: gpt-4o\n  stop: [a, b]\n---\n\nbody\n"
+    )
+
+    assert parse_version(text).config == {"model": "gpt-4o", "stop": ["a", "b"]}
+
+
+@pytest.mark.parametrize("config_line", ["", "config:\n"])
+def test_version_from_document_treats_a_missing_or_empty_config_as_none(
+    config_line: str,
+) -> None:
+    """No settings, or a bare ``config:``, means None, not an empty mapping."""
+    text = f"---\ntype: fix\nmessage: m\nparent: ROOT\n{config_line}---\n\nbody\n"
+
+    assert parse_version(text).config is None
+
+
+def test_version_from_document_rejects_a_config_that_is_not_a_mapping() -> None:
+    """A list under ``config`` is a wrong type."""
+    text = "---\ntype: fix\nmessage: m\nparent: ROOT\nconfig: [a, b]\n---\n\nbody\n"
+
+    with pytest.raises(PromptverseError) as caught:
+        parse_version(text)
+
+    assert (
+        caught.value.message == f"{SOURCE}: field 'config' must be a mapping, not list"
+    )
+
+
+def test_version_from_document_names_the_file_when_config_has_a_bad_value() -> None:
+    """A date inside config raises E_CONFIG_VALUE with the file and the path."""
+    text = (
+        "---\ntype: fix\nmessage: m\nparent: ROOT\n"
+        "config:\n  when: 2025-11-30\n---\n\nbody\n"
+    )
+
+    with pytest.raises(PromptverseError) as caught:
+        parse_version(text)
+
+    assert (caught.value.code, caught.value.message) == (
+        ErrorCode.CONFIG_VALUE,
+        f"{SOURCE}: config.when: date is not JSON compatible",
+    )
