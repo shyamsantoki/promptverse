@@ -294,3 +294,30 @@ def version_from_document(version_id: str, document: Document, source: str) -> V
         sealed_at=sealed_at,
         extra={k: v for k, v in document.meta.items() if k not in KNOWN_FIELDS},
     )
+
+
+def version_to_document(version: Version) -> Document:
+    """Turn a Version back into front matter fields and a body.
+
+    Fields come out in the documented order: type, message, parent, config, then
+    the seal fields, then any unknown fields. Absent optional fields are left out.
+
+    Args:
+        version: The version to write.
+
+    Returns:
+        A document ready for ``render_document``.
+    """
+    meta: dict[str, object] = {
+        "type": version.type,
+        "message": version.message,
+        "parent": version.parent if version.parent is not None else ROOT_PARENT,
+    }
+    if version.config is not None:
+        meta["config"] = dict(version.config)
+    if version.sha256 is not None:
+        meta["sha256"] = version.sha256
+    if version.sealed_at is not None:
+        meta["sealed_at"] = version.sealed_at
+    meta.update(version.extra)
+    return Document(meta=meta, body=version.body)
