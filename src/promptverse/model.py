@@ -14,6 +14,8 @@ ROOT_TYPE = "initial"
 
 REQUIRED_FIELDS = ("type", "message", "parent")
 
+KNOWN_FIELDS = (*REQUIRED_FIELDS, "config", "sha256", "sealed_at")
+
 TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,23}")
 MESSAGE_MAX_LENGTH = 200
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -290,4 +292,5 @@ def version_from_document(version_id: str, document: Document, source: str) -> V
         config=_config_field(document.meta, source),
         sha256=digest,
         sealed_at=sealed_at,
+        extra={k: v for k, v in document.meta.items() if k not in KNOWN_FIELDS},
     )
