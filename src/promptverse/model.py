@@ -16,6 +16,7 @@ REQUIRED_FIELDS = ("type", "message", "parent")
 
 TYPE_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,23}")
 MESSAGE_MAX_LENGTH = 200
+SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 FIELDS_HINT = "a version file needs type, message and parent in its front matter"
 
@@ -221,6 +222,48 @@ def _config_field(
     return value
 
 
+def _seal_fields(
+    meta: Mapping[str, object], source: str
+) -> tuple[str | None, str | None]:
+    """Read the ``sha256`` and ``sealed_at`` fields, which go together.
+
+    Args:
+        meta: The front matter fields.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The hash and the seal time, or ``(None, None)`` for a draft.
+
+    Raises:
+        PromptverseError: With ``E_SEAL_PARTIAL`` if only one of them is present,
+            or ``E_FIELD`` if a value is not a lower case hex digest or an ID.
+    """
+    has_hash = meta.get("sha256") is not None
+    has_time = meta.get("sealed_at") is not None
+    if not has_hash and not has_time:
+        return None, None
+    if has_hash != has_time:
+        present, absent = (
+            ("sha256", "sealed_at") if has_hash else ("sealed_at", "sha256")
+        )
+        raise PromptverseError(
+            ErrorCode.SEAL_PARTIAL,
+            f"{source}: has {present} but not {absent}",
+            ["a sealed version has both fields, a draft has neither"],
+        )
+    digest = _text_field(meta, "sha256", source)
+    sealed_at = _text_field(meta, "sealed_at", source)
+    if not SHA256_PATTERN.fullmatch(digest):
+        raise _field_error(source, "sha256", "must be 64 lower case hex characters")
+    if not is_valid_id(sealed_at):
+        raise _field_error(
+            source,
+            "sealed_at",
+            f"must be a UTC timestamp like 20251130T190234Z, not '{sealed_at}'",
+        )
+    return digest, sealed_at
+
+
 def version_from_document(version_id: str, document: Document, source: str) -> Version:
     """Turn a parsed version file into a validated Version.
 
@@ -237,6 +280,7 @@ def version_from_document(version_id: str, document: Document, source: str) -> V
             wrong type or value.
     """
     require_fields(document.meta, source)
+    digest, sealed_at = _seal_fields(document.meta, source)
     return Version(
         id=version_id,
         type=_check_type(_text_field(document.meta, "type", source), source),
@@ -244,4 +288,6 @@ def version_from_document(version_id: str, document: Document, source: str) -> V
         parent=_parse_parent(_text_field(document.meta, "parent", source), source),
         body=document.body,
         config=_config_field(document.meta, source),
+        sha256=digest,
+        sealed_at=sealed_at,
     )
