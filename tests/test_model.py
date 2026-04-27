@@ -340,3 +340,23 @@ def test_version_from_document_rejects_bad_seal_values(
         ErrorCode.FIELD,
         f"{SOURCE}: {problem}",
     )
+
+
+def test_version_from_document_keeps_unknown_fields_in_order() -> None:
+    """Fields the tool does not know are preserved so a rewrite loses nothing."""
+    text = (
+        "---\nowner: ana\ntype: fix\nmessage: m\nparent: ROOT\n"
+        "reviewed: true\n---\n\nbody\n"
+    )
+
+    assert list(parse_version(text).extra.items()) == [
+        ("owner", "ana"),
+        ("reviewed", True),
+    ]
+
+
+def test_version_from_document_has_no_extra_fields_for_a_plain_header() -> None:
+    """Known fields never end up in ``extra``."""
+    version = parse_version(sealed_text(sha256=DIGEST, sealed_at=SEALED_AT))
+
+    assert version.extra == {}
