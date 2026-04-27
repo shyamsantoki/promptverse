@@ -257,3 +257,86 @@ def test_version_from_document_names_the_file_when_config_has_a_bad_value() -> N
         ErrorCode.CONFIG_VALUE,
         f"{SOURCE}: config.when: date is not JSON compatible",
     )
+
+
+DIGEST = "ab" * 32
+SEALED_AT = "20251204T163000Z"
+
+
+def sealed_text(**seal: str) -> str:
+    """Build a version file whose front matter ends with the given seal fields."""
+    lines = "".join(f"{name}: {value}\n" for name, value in seal.items())
+    return f"---\ntype: fix\nmessage: m\nparent: ROOT\n{lines}---\n\nbody\n"
+
+
+def test_version_from_document_reads_a_sealed_version() -> None:
+    """Both seal fields load, and the version counts as sealed."""
+    version = parse_version(sealed_text(sha256=DIGEST, sealed_at=SEALED_AT))
+
+    assert (version.sha256, version.sealed_at, version.is_sealed) == (
+        DIGEST,
+        SEALED_AT,
+        True,
+    )
+
+
+def test_version_from_document_reads_a_draft_without_seal_fields() -> None:
+    """No seal fields means a draft."""
+    version = parse_version(sealed_text())
+
+    assert (version.sha256, version.sealed_at, version.is_sealed) == (None, None, False)
+
+
+@pytest.mark.parametrize(
+    ("seal", "message"),
+    [
+        ({"sha256": DIGEST}, "has sha256 but not sealed_at"),
+        ({"sealed_at": SEALED_AT}, "has sealed_at but not sha256"),
+    ],
+)
+def test_version_from_document_rejects_a_half_written_seal(
+    seal: dict[str, str], message: str
+) -> None:
+    """Exactly one seal field raises E_SEAL_PARTIAL naming both."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_version(sealed_text(**seal))
+
+    assert (caught.value.code, caught.value.message) == (
+        ErrorCode.SEAL_PARTIAL,
+        f"{SOURCE}: {message}",
+    )
+
+
+@pytest.mark.parametrize(
+    ("seal", "problem"),
+    [
+        (
+            {"sha256": "ABCD" * 16, "sealed_at": SEALED_AT},
+            "field 'sha256' must be 64 lower case hex characters",
+        ),
+        (
+            {"sha256": "ab" * 31, "sealed_at": SEALED_AT},
+            "field 'sha256' must be 64 lower case hex characters",
+        ),
+        (
+            {"sha256": "1" * 64, "sealed_at": SEALED_AT},
+            "field 'sha256' must be text, not int",
+        ),
+        (
+            {"sha256": DIGEST, "sealed_at": "yesterday"},
+            "field 'sealed_at' must be a UTC timestamp like 20251130T190234Z, "
+            "not 'yesterday'",
+        ),
+    ],
+)
+def test_version_from_document_rejects_bad_seal_values(
+    seal: dict[str, str], problem: str
+) -> None:
+    """A malformed digest or timestamp raises E_FIELD."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_version(sealed_text(**seal))
+
+    assert (caught.value.code, caught.value.message) == (
+        ErrorCode.FIELD,
+        f"{SOURCE}: {problem}",
+    )
