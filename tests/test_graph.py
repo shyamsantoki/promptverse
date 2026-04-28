@@ -9,6 +9,7 @@ from promptverse.graph import (
     build_graph,
     children,
     descendants,
+    find_cycle,
     follow_children,
     follow_parents,
     heads,
@@ -262,3 +263,30 @@ def test_follow_parents_rejects_a_step_count_below_one() -> None:
     """Zero or negative steps are a caller bug."""
     with pytest.raises(ValueError, match="at least 1"):
         follow_parents(make_tree(), E, 0)
+
+
+def test_find_cycle_is_none_for_a_proper_tree() -> None:
+    """A tree, even with a fork, has no cycle."""
+    assert find_cycle(make_tree()) is None
+
+
+def test_find_cycle_is_none_when_a_parent_is_missing() -> None:
+    """An orphan is a different problem and not a cycle."""
+    assert find_cycle(build_graph([version(A, None), version(C, B)])) is None
+
+
+def test_find_cycle_reports_two_versions_that_name_each_other() -> None:
+    """A and B as each other's parent form a cycle."""
+    assert find_cycle(build_graph([version(A, B), version(B, A)])) == [A, B]
+
+
+def test_find_cycle_reports_a_version_that_is_its_own_parent() -> None:
+    """The shortest possible cycle."""
+    assert find_cycle(build_graph([version(A, A)])) == [A]
+
+
+def test_find_cycle_leaves_out_versions_that_only_lead_into_it() -> None:
+    """A is derived from a cycle, but is not part of it."""
+    graph = build_graph([version(A, C), version(C, D), version(D, C)])
+
+    assert find_cycle(graph) == [C, D]
