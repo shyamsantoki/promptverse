@@ -10,6 +10,7 @@ from promptverse.graph import (
     children,
     descendants,
     follow_children,
+    follow_parents,
     heads,
     is_strict_ancestor,
     lowest_common_ancestor,
@@ -237,3 +238,27 @@ def test_follow_children_rejects_a_step_count_below_one() -> None:
     """Zero or negative steps are a caller bug."""
     with pytest.raises(ValueError, match="at least 1"):
         follow_children(make_chain(), A, 0)
+
+
+@pytest.mark.parametrize(("steps", "expected"), [(1, D), (2, B), (3, A)])
+def test_follow_parents_moves_up_one_link_per_step(steps: int, expected: str) -> None:
+    """-N lands N versions above the start."""
+    assert follow_parents(make_tree(), E, steps) == expected
+
+
+@pytest.mark.parametrize(("start", "steps"), [(A, 1), (E, 4), (B, 2)])
+def test_follow_parents_fails_past_the_root(start: str, steps: int) -> None:
+    """Starting at the root, or asking for too many steps, is E_AT_ROOT."""
+    with pytest.raises(PromptverseError) as caught:
+        follow_parents(make_tree(), start, steps)
+
+    assert (caught.value.code, caught.value.message) == (
+        ErrorCode.AT_ROOT,
+        "already at root",
+    )
+
+
+def test_follow_parents_rejects_a_step_count_below_one() -> None:
+    """Zero or negative steps are a caller bug."""
+    with pytest.raises(ValueError, match="at least 1"):
+        follow_parents(make_tree(), E, 0)
