@@ -278,3 +278,32 @@ def follow_parents(graph: Graph, start_id: str, steps: int) -> str:
     if steps > len(above):
         raise PromptverseError(ErrorCode.AT_ROOT, "already at root")
     return above[steps - 1]
+
+
+def find_cycle(graph: Graph) -> list[str] | None:
+    """Find versions whose parent links lead back to themselves.
+
+    Every version is walked at most once, so the cost grows with the number of
+    versions, not with how deep the chains are.
+
+    Args:
+        graph: The graph to check.
+
+    Returns:
+        The IDs on the first cycle found, in ascending order, or None when the
+        parent links form a proper tree. Versions that only lead into a cycle are
+        not part of it and are left out.
+    """
+    cleared: set[str] = set()
+    for start in sorted(graph.versions):
+        path: list[str] = []
+        current: str | None = start
+        while (
+            current is not None and current in graph.versions and current not in cleared
+        ):
+            if current in path:
+                return sorted(path[path.index(current) :])
+            path.append(current)
+            current = graph.versions[current].parent
+        cleared.update(path)
+    return None
