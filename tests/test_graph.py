@@ -9,6 +9,9 @@ from promptverse.graph import (
     children,
     descendants,
     heads,
+    is_strict_ancestor,
+    lowest_common_ancestor,
+    reachable_heads,
     roots,
 )
 from promptverse.model import Version
@@ -137,3 +140,43 @@ def test_descendants_stop_instead_of_looping_on_a_cycle() -> None:
     graph = build_graph([version(A, B), version(B, A)])
 
     assert descendants(graph, A) == [B]
+
+
+@pytest.mark.parametrize(
+    ("start", "expected"),
+    [(A, [C, E, F]), (B, [E, F]), (D, [E, F]), (C, [C]), (E, [E])],
+)
+def test_reachable_heads_are_the_tips_below_a_version(
+    start: str, expected: list[str]
+) -> None:
+    """A head leads only to itself, any other version to the heads beneath it."""
+    assert reachable_heads(make_tree(), start) == expected
+
+
+@pytest.mark.parametrize(
+    ("ancestor", "version_id", "expected"),
+    [(A, E, True), (D, E, True), (E, A, False), (C, E, False), (E, E, False)],
+)
+def test_is_strict_ancestor_excludes_the_version_itself(
+    ancestor: str, version_id: str, expected: bool
+) -> None:
+    """Only versions above it count, and never the version itself."""
+    assert is_strict_ancestor(make_tree(), ancestor, version_id) is expected
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [(E, C, A), (E, F, D), (E, B, B), (A, E, A), (E, E, E), (C, B, A)],
+)
+def test_lowest_common_ancestor_is_the_nearest_shared_version(
+    first: str, second: str, expected: str
+) -> None:
+    """The fork point, or one of the two when it lies above the other."""
+    assert lowest_common_ancestor(make_tree(), first, second) == expected
+
+
+def test_lowest_common_ancestor_is_none_for_unrelated_roots() -> None:
+    """Two separate trees share nothing."""
+    graph = build_graph([version(A, None), version(B, None)])
+
+    assert lowest_common_ancestor(graph, A, B) is None
