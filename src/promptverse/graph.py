@@ -87,3 +87,52 @@ def heads(graph: Graph) -> list[str]:
     return sorted(
         version_id for version_id, kids in graph.child_ids.items() if not kids
     )
+
+
+def ancestors(graph: Graph, version_id: str) -> list[str]:
+    """List the versions a version was derived from, nearest first.
+
+    The walk stops at a missing parent or at a version it has already seen, so a
+    damaged prompt with a cycle cannot make it loop forever.
+
+    Args:
+        graph: The graph to search.
+        version_id: An ID that exists in the graph.
+
+    Returns:
+        The parent, then its parent, and so on, ending at the root. Empty for a root.
+
+    Raises:
+        KeyError: If the ID is not in the graph.
+    """
+    found: list[str] = []
+    seen = {version_id}
+    parent = graph.versions[version_id].parent
+    while parent is not None and parent in graph.versions and parent not in seen:
+        found.append(parent)
+        seen.add(parent)
+        parent = graph.versions[parent].parent
+    return found
+
+
+def descendants(graph: Graph, version_id: str) -> list[str]:
+    """List every version derived from a version, directly or not.
+
+    Args:
+        graph: The graph to search.
+        version_id: An ID that exists in the graph.
+
+    Returns:
+        The IDs in ascending order, not including the version itself.
+
+    Raises:
+        KeyError: If the ID is not in the graph.
+    """
+    seen = {version_id}
+    pending = list(graph.child_ids[version_id])
+    while pending:
+        current = pending.pop()
+        if current not in seen:
+            seen.add(current)
+            pending.extend(graph.child_ids[current])
+    return sorted(seen - {version_id})
