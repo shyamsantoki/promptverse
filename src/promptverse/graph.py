@@ -3,6 +3,7 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.model import Version
 
 
@@ -199,3 +200,55 @@ def lowest_common_ancestor(graph: Graph, first_id: str, second_id: str) -> str |
         if candidate in second_line:
             return candidate
     return None
+
+
+def _describe(graph: Graph, version_id: str) -> str:
+    """Format a version as ``id [type] message`` for error hints.
+
+    Args:
+        graph: The graph holding the version.
+        version_id: An ID that exists in the graph.
+
+    Returns:
+        The one line description.
+    """
+    version = graph.versions[version_id]
+    return f"{version_id} [{version.type}] {version.message}"
+
+
+def follow_children(graph: Graph, start_id: str, steps: int) -> str:
+    """Move down the tree by following one child link per step.
+
+    This is the ``+N`` move of ``upgrade``. Each step needs exactly one child,
+    because choosing between branches is never guessed.
+
+    Args:
+        graph: The graph to walk.
+        start_id: An ID that exists in the graph.
+        steps: How many links to follow, at least 1.
+
+    Returns:
+        The ID reached after the given number of steps.
+
+    Raises:
+        ValueError: If ``steps`` is less than 1.
+        PromptverseError: With ``E_NO_CHILD`` if a version on the way is a head, or
+            ``E_MULTIPLE_CHILDREN`` (listing them) if it has several children.
+    """
+    if steps < 1:
+        raise ValueError("steps must be at least 1")
+    current = start_id
+    for _ in range(steps):
+        kids = graph.child_ids[current]
+        if not kids:
+            raise PromptverseError(
+                ErrorCode.NO_CHILD, f"already at head: {current} has no child"
+            )
+        if len(kids) > 1:
+            raise PromptverseError(
+                ErrorCode.MULTIPLE_CHILDREN,
+                f"{current} has {len(kids)} children, so the next step is ambiguous",
+                [_describe(graph, kid) for kid in kids],
+            )
+        current = kids[0]
+    return current
