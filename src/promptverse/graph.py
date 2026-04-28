@@ -252,3 +252,29 @@ def follow_children(graph: Graph, start_id: str, steps: int) -> str:
             )
         current = kids[0]
     return current
+
+
+def follow_parents(graph: Graph, start_id: str, steps: int) -> str:
+    """Move up the tree by following one parent link per step.
+
+    This is the ``-N`` move of ``downgrade``.
+
+    Args:
+        graph: The graph to walk.
+        start_id: An ID that exists in the graph.
+        steps: How many links to follow, at least 1.
+
+    Returns:
+        The ID reached after the given number of steps.
+
+    Raises:
+        ValueError: If ``steps`` is less than 1.
+        PromptverseError: With ``E_AT_ROOT`` if the root is reached before the
+            last step, or if the start is already the root.
+    """
+    if steps < 1:
+        raise ValueError("steps must be at least 1")
+    above = ancestors(graph, start_id)
+    if steps > len(above):
+        raise PromptverseError(ErrorCode.AT_ROOT, "already at root")
+    return above[steps - 1]
