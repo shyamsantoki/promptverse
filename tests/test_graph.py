@@ -2,12 +2,14 @@
 
 import pytest
 
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import (
     Graph,
     ancestors,
     build_graph,
     children,
     descendants,
+    follow_children,
     heads,
     is_strict_ancestor,
     lowest_common_ancestor,
@@ -180,3 +182,58 @@ def test_lowest_common_ancestor_is_none_for_unrelated_roots() -> None:
     graph = build_graph([version(A, None), version(B, None)])
 
     assert lowest_common_ancestor(graph, A, B) is None
+
+
+def make_chain() -> Graph:
+    """Build a line of versions: A, then B, then D, then E."""
+    pairs = [(A, None), (B, A), (D, B), (E, D)]
+    return build_graph(version(vid, parent) for vid, parent in pairs)
+
+
+@pytest.mark.parametrize(("steps", "expected"), [(1, B), (2, D), (3, E)])
+def test_follow_children_moves_down_one_link_per_step(
+    steps: int, expected: str
+) -> None:
+    """On a single line, +N lands N versions further down."""
+    assert follow_children(make_chain(), A, steps) == expected
+
+
+def test_follow_children_fails_at_a_head() -> None:
+    """A version with no child cannot move down."""
+    with pytest.raises(PromptverseError) as caught:
+        follow_children(make_tree(), C, 1)
+
+    assert caught.value.code is ErrorCode.NO_CHILD
+    assert caught.value.message == f"already at head: {C} has no child"
+
+
+def test_follow_children_fails_when_it_runs_out_of_versions_part_way() -> None:
+    """Asking for more steps than exist stops with E_NO_CHILD at the tip."""
+    with pytest.raises(PromptverseError) as caught:
+        follow_children(make_chain(), A, 4)
+
+    assert caught.value.message == f"already at head: {E} has no child"
+
+
+def test_follow_children_refuses_to_pick_between_branches() -> None:
+    """Several children raise E_MULTIPLE_CHILDREN and list each one."""
+    with pytest.raises(PromptverseError) as caught:
+        follow_children(make_tree(), A, 1)
+
+    assert caught.value.code is ErrorCode.MULTIPLE_CHILDREN
+    assert caught.value.message == f"{A} has 2 children, so the next step is ambiguous"
+    assert caught.value.hints == (f"{B} [fix] m", f"{C} [fix] m")
+
+
+def test_follow_children_stops_at_a_fork_on_a_later_step() -> None:
+    """The fork can be further down than the first step."""
+    with pytest.raises(PromptverseError) as caught:
+        follow_children(make_tree(), B, 2)
+
+    assert caught.value.message == f"{D} has 2 children, so the next step is ambiguous"
+
+
+def test_follow_children_rejects_a_step_count_below_one() -> None:
+    """Zero or negative steps are a caller bug."""
+    with pytest.raises(ValueError, match="at least 1"):
+        follow_children(make_chain(), A, 0)
