@@ -2,7 +2,15 @@
 
 import pytest
 
-from promptverse.graph import Graph, build_graph, children, heads, roots
+from promptverse.graph import (
+    Graph,
+    ancestors,
+    build_graph,
+    children,
+    descendants,
+    heads,
+    roots,
+)
 from promptverse.model import Version
 
 A = "20250101T000000Z"
@@ -81,3 +89,51 @@ def test_a_version_with_a_missing_parent_is_kept_but_linked_to_nothing() -> None
     graph = build_graph([version(A, None), version(C, B)])
 
     assert (children(graph, A), heads(graph)) == ((), [A, C])
+
+
+def test_ancestors_run_from_the_parent_up_to_the_root() -> None:
+    """Nearest first, ending at the root."""
+    assert ancestors(make_tree(), E) == [D, B, A]
+
+
+def test_ancestors_of_the_root_is_empty() -> None:
+    """The root has nothing above it."""
+    assert ancestors(make_tree(), A) == []
+
+
+def test_ancestors_of_an_unknown_id_raises() -> None:
+    """Asking about a version that is not in the graph is a caller bug."""
+    with pytest.raises(KeyError):
+        ancestors(make_tree(), "20250199T000000Z")
+
+
+def test_ancestors_stop_at_a_missing_parent() -> None:
+    """An orphan has no reachable ancestors."""
+    graph = build_graph([version(A, None), version(C, B)])
+
+    assert ancestors(graph, C) == []
+
+
+def test_ancestors_stop_instead_of_looping_on_a_cycle() -> None:
+    """Two versions that name each other as parent end the walk."""
+    graph = build_graph([version(A, B), version(B, A)])
+
+    assert ancestors(graph, A) == [B]
+
+
+def test_descendants_include_every_level_in_id_order() -> None:
+    """Children, grandchildren and so on, sorted."""
+    assert descendants(make_tree(), A) == [B, C, D, E, F]
+    assert descendants(make_tree(), D) == [E, F]
+
+
+def test_descendants_of_a_leaf_is_empty() -> None:
+    """A tip has nothing derived from it."""
+    assert descendants(make_tree(), E) == []
+
+
+def test_descendants_stop_instead_of_looping_on_a_cycle() -> None:
+    """A cycle is visited once, and the start version is not its own descendant."""
+    graph = build_graph([version(A, B), version(B, A)])
+
+    assert descendants(graph, A) == [B]
