@@ -136,3 +136,66 @@ def descendants(graph: Graph, version_id: str) -> list[str]:
             seen.add(current)
             pending.extend(graph.child_ids[current])
     return sorted(seen - {version_id})
+
+
+def reachable_heads(graph: Graph, version_id: str) -> list[str]:
+    """List the branch tips that a version leads to.
+
+    Args:
+        graph: The graph to search.
+        version_id: An ID that exists in the graph.
+
+    Returns:
+        The heads among its descendants in ascending order, or the version itself
+        when it is a head.
+
+    Raises:
+        KeyError: If the ID is not in the graph.
+    """
+    if not graph.child_ids[version_id]:
+        return [version_id]
+    return [
+        found for found in descendants(graph, version_id) if not graph.child_ids[found]
+    ]
+
+
+def is_strict_ancestor(graph: Graph, ancestor_id: str, version_id: str) -> bool:
+    """Tell whether one version lies above another in the tree.
+
+    Args:
+        graph: The graph to search.
+        ancestor_id: The candidate ancestor.
+        version_id: The version whose ancestry is checked. It must exist.
+
+    Returns:
+        True if ``ancestor_id`` is a parent, grandparent and so on. A version is
+        not its own ancestor.
+
+    Raises:
+        KeyError: If ``version_id`` is not in the graph.
+    """
+    return ancestor_id in ancestors(graph, version_id)
+
+
+def lowest_common_ancestor(graph: Graph, first_id: str, second_id: str) -> str | None:
+    """Find the nearest version that both versions descend from.
+
+    A version counts as its own ancestor here, so the result is one of the two
+    when one lies above the other.
+
+    Args:
+        graph: The graph to search.
+        first_id: An ID that exists in the graph.
+        second_id: An ID that exists in the graph.
+
+    Returns:
+        The common version closest to ``first_id``, or None if they share none.
+
+    Raises:
+        KeyError: If either ID is not in the graph.
+    """
+    second_line = {second_id, *ancestors(graph, second_id)}
+    for candidate in (first_id, *ancestors(graph, first_id)):
+        if candidate in second_line:
+            return candidate
+    return None
