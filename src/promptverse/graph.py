@@ -45,3 +45,45 @@ def build_graph(versions: Iterable[Version]) -> Graph:
             version_id: tuple(sorted(ids)) for version_id, ids in grouped.items()
         },
     )
+
+
+def roots(graph: Graph) -> list[str]:
+    """List the versions that have no parent.
+
+    Args:
+        graph: The graph to search.
+
+    Returns:
+        The IDs in ascending order. A valid prompt has exactly one.
+    """
+    return sorted(version.id for version in graph.versions.values() if version.is_root)
+
+
+def children(graph: Graph, version_id: str) -> tuple[str, ...]:
+    """List the direct children of a version.
+
+    Args:
+        graph: The graph to search.
+        version_id: An ID that exists in the graph.
+
+    Returns:
+        The child IDs in ascending order.
+
+    Raises:
+        KeyError: If the ID is not in the graph.
+    """
+    return graph.child_ids[version_id]
+
+
+def heads(graph: Graph) -> list[str]:
+    """List the tips of every branch: versions with no children.
+
+    Args:
+        graph: The graph to search.
+
+    Returns:
+        The IDs in ascending order.
+    """
+    return sorted(
+        version_id for version_id, kids in graph.child_ids.items() if not kids
+    )
