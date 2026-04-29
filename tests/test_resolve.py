@@ -136,3 +136,80 @@ def test_resolve_target_follows_a_tag() -> None:
 def test_resolve_target_accepts_a_unique_prefix(prefix: str, expected: str) -> None:
     """A prefix that matches one version resolves to it."""
     assert resolve_target(GRAPH, TAGS, prefix) == expected
+
+
+def test_resolve_target_lists_candidates_for_an_ambiguous_prefix() -> None:
+    """Several matches raise E_AMBIGUOUS_TARGET and describe each one."""
+    with pytest.raises(PromptverseError) as caught:
+        resolve_target(GRAPH, TAGS, "2025010")
+
+    assert caught.value.code is ErrorCode.AMBIGUOUS_TARGET
+    assert caught.value.message == "'2025010' matches 3 versions"
+    assert caught.value.hints == (
+        f"{ROOT_ID} [initial] Initial version",
+        f"{FIX_ID} [fix] added example",
+        f"{FEATURE_ID} [fix] support follow-ups",
+    )
+
+
+def test_resolve_target_lists_at_most_ten_candidates() -> None:
+    """A prefix that matches many versions shows ten and counts the rest."""
+    ids = [f"202501{day:02d}T000000Z" for day in range(1, 13)]
+    graph = build_graph(
+        [make_version(ids[0], None, "first")]
+        + [make_version(vid, ids[0], "next") for vid in ids[1:]]
+    )
+
+    with pytest.raises(PromptverseError) as caught:
+        resolve_target(graph, {}, "202501")
+
+    assert caught.value.message == "'202501' matches 12 versions"
+    assert len(caught.value.hints) == 11
+    assert caught.value.hints[-1] == "and 2 more"
+
+
+def test_resolve_target_reports_a_tag_that_points_at_a_missing_version() -> None:
+    """A stale tag raises E_TAG_MISSING and says how to remove it."""
+    with pytest.raises(PromptverseError) as caught:
+        resolve_target(GRAPH, TAGS, "stale")
+
+    assert caught.value.code is ErrorCode.TAG_MISSING
+    assert (
+        caught.value.message
+        == "tag 'stale' points at 20240101T000000Z, which does not exist"
+    )
+    assert caught.value.hints == ("remove it with: prompt tag rm stale",)
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "",
+        "nothing",
+        "20240301",
+        "../../x",
+        "/etc/passwd",
+        "..",
+        f"{FIX_ID}/../x",
+        "Prod",
+    ],
+)
+def test_resolve_target_reports_unknown_targets_without_touching_paths(
+    token: str,
+) -> None:
+    """Anything that matches no ID, tag or prefix is E_VERSION_NOT_FOUND."""
+    with pytest.raises(PromptverseError) as caught:
+        resolve_target(GRAPH, TAGS, token)
+
+    assert caught.value.code is ErrorCode.VERSION_NOT_FOUND
+    assert caught.value.message == f"no version matches '{token}'"
+
+
+def test_resolve_target_does_not_treat_an_empty_token_as_a_prefix_of_everything() -> (
+    None
+):
+    """An empty string must not match every version."""
+    with pytest.raises(PromptverseError) as caught:
+        resolve_target(GRAPH, {}, ".md")
+
+    assert caught.value.code is ErrorCode.VERSION_NOT_FOUND
