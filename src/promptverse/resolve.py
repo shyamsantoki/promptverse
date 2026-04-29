@@ -1,8 +1,10 @@
 """Names, tags and version targets: checking them and finding what they point at."""
 
 import re
+from collections.abc import Mapping
 
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.graph import Graph, describe_version
 
 # fullmatch is used everywhere because "$" also matches before a trailing newline.
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
@@ -12,6 +14,9 @@ TAG_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 # Words that mean something as a target, so a tag may not use them.
 RESERVED_TAGS = frozenset({"head", "base", "current", "latest", "root"})
+
+VERSION_FILE_SUFFIX = ".md"
+MAX_CANDIDATES = 10
 
 
 def validate_name(name: str) -> str:
@@ -67,3 +72,87 @@ def validate_tag_name(tag: str) -> str:
             [f"reserved words: {', '.join(sorted(RESERVED_TAGS))}"],
         )
     return tag
+
+
+def resolve_target(graph: Graph, tags: Mapping[str, str], token: str) -> str:
+    """Find the version a plain target points at.
+
+    The token is tried in this order, stopping at the first match: an exact
+    version ID (a trailing ``.md`` is dropped first, so a pasted file name works),
+    then a tag, then a unique prefix of one ID. The token is only ever compared
+    with known IDs and tags, never joined into a path.
+
+    Args:
+        graph: The versions of the prompt.
+        tags: Tag names mapped to version IDs.
+        token: What the user typed.
+
+    Returns:
+        The ID of the version it names.
+
+    Raises:
+        PromptverseError: With ``E_TAG_MISSING`` if a tag points at a version that
+            does not exist, ``E_AMBIGUOUS_TARGET`` if a prefix matches several
+            versions, or ``E_VERSION_NOT_FOUND`` if nothing matches.
+    """
+    candidate = token.removesuffix(VERSION_FILE_SUFFIX)
+    if candidate in graph.versions:
+        return candidate
+    if token in tags:
+        return _tagged_version(graph, token, tags[token])
+    matches = sorted(
+        vid for vid in graph.versions if candidate and vid.startswith(candidate)
+    )
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        raise _ambiguous(graph, token, matches)
+    raise PromptverseError(
+        ErrorCode.VERSION_NOT_FOUND,
+        f"no version matches '{token}'",
+        ["run 'prompt log' to see the versions and tags"],
+    )
+
+
+def _tagged_version(graph: Graph, tag: str, version_id: str) -> str:
+    """Return the version a tag points at, which must exist.
+
+    Args:
+        graph: The versions of the prompt.
+        tag: The tag name, used in the error message.
+        version_id: The ID the tag points at.
+
+    Returns:
+        The same ID.
+
+    Raises:
+        PromptverseError: With ``E_TAG_MISSING`` if the version does not exist.
+    """
+    if version_id not in graph.versions:
+        raise PromptverseError(
+            ErrorCode.TAG_MISSING,
+            f"tag '{tag}' points at {version_id}, which does not exist",
+            [f"remove it with: prompt tag rm {tag}"],
+        )
+    return version_id
+
+
+def _ambiguous(graph: Graph, token: str, matches: list[str]) -> PromptverseError:
+    """Build the error for a prefix that matches several versions.
+
+    Args:
+        graph: The versions of the prompt.
+        token: The prefix the user typed.
+        matches: Every matching ID in ascending order, at least two.
+
+    Returns:
+        An ``E_AMBIGUOUS_TARGET`` error listing up to ten candidates.
+    """
+    hints = [describe_version(graph, vid) for vid in matches[:MAX_CANDIDATES]]
+    if len(matches) > MAX_CANDIDATES:
+        hints.append(f"and {len(matches) - MAX_CANDIDATES} more")
+    return PromptverseError(
+        ErrorCode.AMBIGUOUS_TARGET,
+        f"'{token}' matches {len(matches)} versions",
+        hints,
+    )
