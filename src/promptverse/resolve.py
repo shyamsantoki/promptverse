@@ -1,7 +1,9 @@
 """Names, tags and version targets: checking them and finding what they point at."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from enum import StrEnum
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, describe_version
@@ -14,6 +16,9 @@ TAG_PATTERN = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 # Words that mean something as a target, so a tag may not use them.
 RESERVED_TAGS = frozenset({"head", "base", "current", "latest", "root"})
+
+# N is a positive integer without leading zeros, and ASCII digits only.
+STEP_PATTERN = re.compile(r"([+-])([1-9][0-9]*)")
 
 VERSION_FILE_SUFFIX = ".md"
 MAX_CANDIDATES = 10
@@ -156,3 +161,50 @@ def _ambiguous(graph: Graph, token: str, matches: list[str]) -> PromptverseError
         f"'{token}' matches {len(matches)} versions",
         hints,
     )
+
+
+class RelativeKind(StrEnum):
+    """The kinds of relative target a command can accept."""
+
+    HEAD = "head"
+    BASE = "base"
+    FORWARD = "+N"
+    BACK = "-N"
+
+
+@dataclass(frozen=True)
+class RelativeTarget:
+    """A target that is defined by position in the tree, not by name.
+
+    Attributes:
+        kind: Which relative form it is.
+        steps: For ``FORWARD`` and ``BACK`` the N of ``+N`` and ``-N``, otherwise 1.
+    """
+
+    kind: RelativeKind
+    steps: int = 1
+
+
+def parse_relative(
+    token: str, allowed: Collection[RelativeKind]
+) -> RelativeTarget | None:
+    """Recognize a relative token that the calling command accepts.
+
+    A token that is relative in form but not allowed here returns None, so it is
+    then resolved as a plain target and normally fails as not found.
+
+    Args:
+        token: What the user typed.
+        allowed: The relative kinds this command accepts.
+
+    Returns:
+        The parsed target, or None if the token is not an allowed relative token.
+    """
+    for kind in (RelativeKind.HEAD, RelativeKind.BASE):
+        if token == kind.value and kind in allowed:
+            return RelativeTarget(kind)
+    match = STEP_PATTERN.fullmatch(token)
+    if match is None:
+        return None
+    kind = RelativeKind.FORWARD if match[1] == "+" else RelativeKind.BACK
+    return RelativeTarget(kind, int(match[2])) if kind in allowed else None
