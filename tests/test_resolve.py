@@ -5,7 +5,14 @@ import pytest
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import build_graph
 from promptverse.model import Version
-from promptverse.resolve import resolve_target, validate_name, validate_tag_name
+from promptverse.resolve import (
+    RelativeKind,
+    RelativeTarget,
+    parse_relative,
+    resolve_target,
+    validate_name,
+    validate_tag_name,
+)
 
 
 @pytest.mark.parametrize(
@@ -213,3 +220,77 @@ def test_resolve_target_does_not_treat_an_empty_token_as_a_prefix_of_everything(
         resolve_target(GRAPH, {}, ".md")
 
     assert caught.value.code is ErrorCode.VERSION_NOT_FOUND
+
+
+UPGRADE_FORMS = {RelativeKind.HEAD, RelativeKind.FORWARD}
+DOWNGRADE_FORMS = {RelativeKind.BASE, RelativeKind.BACK}
+
+
+@pytest.mark.parametrize(
+    ("token", "allowed", "expected"),
+    [
+        ("head", UPGRADE_FORMS, RelativeTarget(RelativeKind.HEAD)),
+        ("+1", UPGRADE_FORMS, RelativeTarget(RelativeKind.FORWARD, 1)),
+        ("+12", UPGRADE_FORMS, RelativeTarget(RelativeKind.FORWARD, 12)),
+        ("base", DOWNGRADE_FORMS, RelativeTarget(RelativeKind.BASE)),
+        ("-1", DOWNGRADE_FORMS, RelativeTarget(RelativeKind.BACK, 1)),
+        ("-30", DOWNGRADE_FORMS, RelativeTarget(RelativeKind.BACK, 30)),
+    ],
+)
+def test_parse_relative_reads_the_forms_a_command_allows(
+    token: str, allowed: set[RelativeKind], expected: RelativeTarget
+) -> None:
+    """The head and +N forms belong to upgrade, base and -N to downgrade."""
+    assert parse_relative(token, allowed) == expected
+
+
+@pytest.mark.parametrize(
+    ("token", "allowed"),
+    [
+        ("base", UPGRADE_FORMS),
+        ("-1", UPGRADE_FORMS),
+        ("head", DOWNGRADE_FORMS),
+        ("+1", DOWNGRADE_FORMS),
+        ("head", set()),
+        ("+1", set()),
+    ],
+)
+def test_parse_relative_ignores_forms_the_command_does_not_allow(
+    token: str, allowed: set[RelativeKind]
+) -> None:
+    """A relative token in the wrong command is left to plain resolution."""
+    assert parse_relative(token, allowed) is None
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "",
+        "+0",
+        "-0",
+        "+01",
+        "-007",
+        "+",
+        "-",
+        "+1.5",
+        "++1",
+        "+-1",
+        "1",
+        "+ 1",
+        "+1\n",
+        "HEAD",
+        "+\u0661",
+    ],
+)
+def test_parse_relative_rejects_malformed_steps(token: str) -> None:
+    """N must be a positive integer without leading zeros, in ASCII digits."""
+    assert parse_relative(token, UPGRADE_FORMS | DOWNGRADE_FORMS) is None
+
+
+def test_parse_relative_leaves_ids_tags_and_prefixes_alone() -> None:
+    """Plain targets are never mistaken for relative ones."""
+    forms = UPGRADE_FORMS | DOWNGRADE_FORMS
+
+    assert [parse_relative(token, forms) for token in (FIX_ID, "prod", "20250102")] == [
+        None
+    ] * 3
