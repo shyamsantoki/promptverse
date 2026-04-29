@@ -202,7 +202,7 @@ def lowest_common_ancestor(graph: Graph, first_id: str, second_id: str) -> str |
     return None
 
 
-def _describe(graph: Graph, version_id: str) -> str:
+def describe_version(graph: Graph, version_id: str) -> str:
     """Format a version as ``id [type] message`` for error hints.
 
     Args:
@@ -248,7 +248,7 @@ def follow_children(graph: Graph, start_id: str, steps: int) -> str:
             raise PromptverseError(
                 ErrorCode.MULTIPLE_CHILDREN,
                 f"{current} has {len(kids)} children, so the next step is ambiguous",
-                [_describe(graph, kid) for kid in kids],
+                [describe_version(graph, kid) for kid in kids],
             )
         current = kids[0]
     return current
