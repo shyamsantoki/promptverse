@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from promptverse.config import config_label, load_config, parse_config
+from promptverse.config import (
+    config_label,
+    load_config,
+    parse_config,
+    read_toml,
+    tool_table,
+)
 from promptverse.errors import ErrorCode, PromptverseError
 
 CONFIG_PATH = Path("/project/prompts.toml")
@@ -261,3 +267,60 @@ def test_load_config_reports_a_pyproject_without_the_table(tmp_path: Path) -> No
 
     assert caught.value.code is ErrorCode.NO_CONFIG
     assert caught.value.message == "pyproject.toml has no [tool.promptverse] table"
+
+
+def test_load_config_reports_a_missing_file(tmp_path: Path) -> None:
+    """A path that does not exist raises E_NO_CONFIG with the system reason."""
+    with pytest.raises(PromptverseError) as caught:
+        load_config(tmp_path / "prompts.toml")
+
+    assert caught.value.code is ErrorCode.NO_CONFIG
+    assert caught.value.message.startswith(f"cannot read {tmp_path / 'prompts.toml'}: ")
+
+
+def test_load_config_reports_invalid_toml(tmp_path: Path) -> None:
+    """A syntax error names the file."""
+    path = tmp_path / "prompts.toml"
+    path.write_text("format_version = \n")
+
+    with pytest.raises(PromptverseError) as caught:
+        load_config(path)
+
+    assert caught.value.code is ErrorCode.FIELD
+    assert caught.value.message.startswith("prompts.toml: not valid TOML (")
+
+
+def test_load_config_checks_the_keys_it_reads(tmp_path: Path) -> None:
+    """Key errors from parse_config surface with the file name."""
+    path = tmp_path / "prompts.toml"
+    path.write_text("format_version = 1\n")
+
+    with pytest.raises(PromptverseError) as caught:
+        load_config(path)
+
+    assert caught.value.message == "prompts.toml: key 'dir' is required"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        ({"tool": {"promptverse": {"dir": "p"}}}, {"dir": "p"}),
+        ({"tool": {"other": {}}}, None),
+        ({"tool": "text"}, None),
+        ({"tool": {"promptverse": "text"}}, None),
+        ({}, None),
+    ],
+)
+def test_tool_table_finds_only_a_real_table(
+    data: dict[str, object], expected: object
+) -> None:
+    """Anything that is not a table under tool.promptverse counts as absent."""
+    assert tool_table(data) == expected
+
+
+def test_read_toml_returns_the_parsed_table(tmp_path: Path) -> None:
+    """Values keep their TOML types."""
+    path = tmp_path / "x.toml"
+    path.write_text('a = 1\nb = ["x"]\n')
+
+    assert read_toml(path) == {"a": 1, "b": ["x"]}
