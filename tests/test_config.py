@@ -6,6 +6,7 @@ import pytest
 
 from promptverse.config import (
     config_label,
+    find_config,
     load_config,
     parse_config,
     read_toml,
@@ -324,3 +325,69 @@ def test_read_toml_returns_the_parsed_table(tmp_path: Path) -> None:
     path.write_text('a = 1\nb = ["x"]\n')
 
     assert read_toml(path) == {"a": 1, "b": ["x"]}
+
+
+PYPROJECT_WITH_TABLE = '[tool.promptverse]\nformat_version = 1\ndir = "p"\n'
+
+
+def test_find_config_uses_prompts_toml_in_the_start_folder(tmp_path: Path) -> None:
+    """A config in the current folder is found."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+
+    assert find_config(tmp_path, None, {}) == tmp_path / "prompts.toml"
+
+
+def test_find_config_walks_up_from_a_subfolder(tmp_path: Path) -> None:
+    """Running from inside the project still finds its config."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+    nested = tmp_path / "src" / "pkg"
+    nested.mkdir(parents=True)
+
+    assert find_config(nested, None, {}) == tmp_path / "prompts.toml"
+
+
+def test_find_config_prefers_the_nearest_folder(tmp_path: Path) -> None:
+    """A config closer to the start wins over one further up."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    (inner / "prompts.toml").write_text(PROMPTS_TOML)
+
+    assert find_config(inner, None, {}) == inner / "prompts.toml"
+
+
+def test_find_config_prefers_prompts_toml_over_pyproject_in_one_folder(
+    tmp_path: Path,
+) -> None:
+    """Within a folder, prompts.toml is checked first."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+    (tmp_path / "pyproject.toml").write_text(PYPROJECT_WITH_TABLE)
+
+    assert find_config(tmp_path, None, {}) == tmp_path / "prompts.toml"
+
+
+def test_find_config_accepts_a_pyproject_with_the_table(tmp_path: Path) -> None:
+    """pyproject.toml counts only when it has [tool.promptverse]."""
+    (tmp_path / "pyproject.toml").write_text(PYPROJECT_WITH_TABLE)
+
+    assert find_config(tmp_path, None, {}) == tmp_path / "pyproject.toml"
+
+
+def test_find_config_skips_a_pyproject_without_the_table(tmp_path: Path) -> None:
+    """An unrelated pyproject.toml does not stop the search."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    (inner / "pyproject.toml").write_text('[project]\nname = "x"\n')
+
+    assert find_config(inner, None, {}) == tmp_path / "prompts.toml"
+
+
+def test_find_config_reports_a_pyproject_that_is_not_valid_toml(tmp_path: Path) -> None:
+    """A broken pyproject.toml on the way is an error, not silently skipped."""
+    (tmp_path / "pyproject.toml").write_text("[tool\n")
+
+    with pytest.raises(PromptverseError) as caught:
+        find_config(tmp_path, None, {})
+
+    assert caught.value.message.startswith("pyproject.toml: not valid TOML (")
