@@ -1,5 +1,7 @@
 """The changelog region of PROMPT.md, regenerated from the version files."""
 
+from collections.abc import Iterable
+
 from promptverse.ids import parse_id
 from promptverse.model import ROOT_PARENT, Version
 
@@ -23,3 +25,17 @@ def render_line(version: Version) -> str:
     return (
         f"{parent} -> {version.id} ({moment} UTC) [{version.type}]: {version.message}"
     )
+
+
+def render_changelog(versions: Iterable[Version]) -> str:
+    """Write the changelog lines for every version.
+
+    Args:
+        versions: The versions of one prompt, in any order.
+
+    Returns:
+        One line per version, ordered by version ID ascending and joined by
+        newlines, with no trailing newline. Empty when there are no versions.
+    """
+    ordered = sorted(versions, key=lambda version: version.id)
+    return "\n".join(render_line(version) for version in ordered)
