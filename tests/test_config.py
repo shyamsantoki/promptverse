@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from promptverse.config import config_label, parse_config
+from promptverse.config import config_label, load_config, parse_config
 from promptverse.errors import ErrorCode, PromptverseError
 
 CONFIG_PATH = Path("/project/prompts.toml")
@@ -207,3 +207,57 @@ def test_parse_config_keeps_unknown_keys_in_file_order() -> None:
     config = parse_config(valid(zebra=1, owner="ana"), CONFIG_PATH)
 
     assert config.unknown_keys == ("zebra", "owner")
+
+
+PROMPTS_TOML = (
+    "format_version = 1\n"
+    'dir = "src/prompts"\n'
+    'types = ["fix", "chore"]\n'
+    'default_type = "chore"\n'
+)
+
+
+def test_load_config_reads_prompts_toml(tmp_path: Path) -> None:
+    """Every key comes through, with dir joined to the file's folder."""
+    path = tmp_path / "prompts.toml"
+    path.write_text(PROMPTS_TOML)
+
+    config = load_config(path)
+
+    assert (config.prompts_dir, config.types, config.default_type) == (
+        tmp_path / "src" / "prompts",
+        ("fix", "chore"),
+        "chore",
+    )
+
+
+def test_load_config_reads_the_tool_table_of_pyproject(tmp_path: Path) -> None:
+    """Keys under [tool.promptverse] are read, and other tables are ignored."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        '[project]\nname = "x"\n\n[tool.promptverse]\nformat_version = 1\ndir = "p"\n'
+    )
+
+    config = load_config(path)
+
+    assert (config.prompts_dir, config.unknown_keys) == (tmp_path / "p", ())
+
+
+def test_load_config_accepts_a_byte_order_mark(tmp_path: Path) -> None:
+    """A BOM written by an editor does not break parsing."""
+    path = tmp_path / "prompts.toml"
+    path.write_bytes(b"\xef\xbb\xbf" + PROMPTS_TOML.encode())
+
+    assert load_config(path).format_version == 1
+
+
+def test_load_config_reports_a_pyproject_without_the_table(tmp_path: Path) -> None:
+    """A pyproject.toml that does not mention promptverse is not a config."""
+    path = tmp_path / "pyproject.toml"
+    path.write_text('[project]\nname = "x"\n')
+
+    with pytest.raises(PromptverseError) as caught:
+        load_config(path)
+
+    assert caught.value.code is ErrorCode.NO_CONFIG
+    assert caught.value.message == "pyproject.toml has no [tool.promptverse] table"
