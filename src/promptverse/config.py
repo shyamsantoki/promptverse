@@ -10,6 +10,7 @@ from promptverse.model import ROOT_TYPE, TYPE_PATTERN
 SUPPORTED_FORMAT_VERSION = 1
 DEFAULT_TYPES = ("fix", "feature", "refactor", "chore")
 DEFAULT_TYPE = "fix"
+KNOWN_KEYS = ("format_version", "dir", "types", "default_type")
 PYPROJECT_FILE = "pyproject.toml"
 TOOL_TABLE = "[tool.promptverse]"
 
@@ -24,6 +25,7 @@ class Config:
         prompts_dir: The prompts directory, already joined to the project root.
         types: The values ``--type`` may take, never including ``initial``.
         default_type: The type ``update`` uses when ``--type`` is omitted.
+        unknown_keys: Unknown keys in file order, for validate to warn about.
     """
 
     path: Path
@@ -31,6 +33,7 @@ class Config:
     prompts_dir: Path
     types: tuple[str, ...]
     default_type: str
+    unknown_keys: tuple[str, ...] = ()
 
     @property
     def root(self) -> Path:
@@ -229,4 +232,5 @@ def parse_config(data: Mapping[str, object], path: Path) -> Config:
         prompts_dir=_read_dir(data, path.parent, label),
         types=types,
         default_type=_read_default_type(data, types, label),
+        unknown_keys=tuple(key for key in data if key not in KNOWN_KEYS),
     )
