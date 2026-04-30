@@ -12,7 +12,9 @@ SUPPORTED_FORMAT_VERSION = 1
 DEFAULT_TYPES = ("fix", "feature", "refactor", "chore")
 DEFAULT_TYPE = "fix"
 KNOWN_KEYS = ("format_version", "dir", "types", "default_type")
+CONFIG_FILE = "prompts.toml"
 PYPROJECT_FILE = "pyproject.toml"
+CONFIG_ENV = "PROMPTVERSE_CONFIG"
 TOOL_TABLE = "[tool.promptverse]"
 
 
@@ -305,3 +307,79 @@ def load_config(path: Path) -> Config:
             ErrorCode.NO_CONFIG, f"{path.name} has no {TOOL_TABLE} table"
         )
     return parse_config(table, path)
+
+
+def _explicit_config(start: Path, given: Path | str) -> Path:
+    """Resolve a config path the user named, which must be a file.
+
+    Args:
+        start: The folder a relative path is taken from.
+        given: The path from ``--config`` or ``PROMPTVERSE_CONFIG``.
+
+    Returns:
+        The path to the config file.
+
+    Raises:
+        PromptverseError: With ``E_NO_CONFIG`` if it is not a file.
+    """
+    path = start / given
+    if not path.is_file():
+        raise PromptverseError(ErrorCode.NO_CONFIG, f"config file not found: {path}")
+    return path
+
+
+def _config_in(directory: Path) -> Path | None:
+    """Look for a config file in one folder.
+
+    Args:
+        directory: The folder to check.
+
+    Returns:
+        ``prompts.toml`` if it exists, else ``pyproject.toml`` if it has a
+        ``[tool.promptverse]`` table, else None.
+
+    Raises:
+        PromptverseError: If a ``pyproject.toml`` is there but is not valid TOML.
+    """
+    plain = directory / CONFIG_FILE
+    if plain.is_file():
+        return plain
+    pyproject = directory / PYPROJECT_FILE
+    if pyproject.is_file() and tool_table(read_toml(pyproject)) is not None:
+        return pyproject
+    return None
+
+
+def find_config(start: Path, explicit: Path | None, environ: Mapping[str, str]) -> Path:
+    """Locate the config file for this run.
+
+    The order is the ``--config`` path, then ``PROMPTVERSE_CONFIG``, then a walk
+    from ``start`` up to the filesystem root. The first match wins.
+
+    Args:
+        start: The current directory.
+        explicit: The path from ``--config``, if given.
+        environ: The environment variables, normally ``os.environ``.
+
+    Returns:
+        The path to the config file.
+
+    Raises:
+        PromptverseError: With ``E_NO_CONFIG`` if nothing is found, suggesting
+            ``prompt init``.
+    """
+    start = start.absolute()
+    if explicit is not None:
+        return _explicit_config(start, explicit)
+    from_env = environ.get(CONFIG_ENV)
+    if from_env:
+        return _explicit_config(start, from_env)
+    for directory in (start, *start.parents):
+        found = _config_in(directory)
+        if found is not None:
+            return found
+    raise PromptverseError(
+        ErrorCode.NO_CONFIG,
+        f"no {CONFIG_FILE} found in {start} or any parent folder",
+        ["run: prompt init"],
+    )
