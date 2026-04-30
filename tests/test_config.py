@@ -193,3 +193,17 @@ def test_parse_config_rejects_a_default_type_that_is_not_text() -> None:
         parse_config(valid(default_type=1), CONFIG_PATH)
 
     assert caught.value.message == "prompts.toml: key 'default_type' must be text"
+
+
+def test_parse_config_has_no_unknown_keys_for_a_plain_config() -> None:
+    """Known keys are never reported."""
+    config = parse_config(valid(types=["fix"], default_type="fix"), CONFIG_PATH)
+
+    assert config.unknown_keys == ()
+
+
+def test_parse_config_keeps_unknown_keys_in_file_order() -> None:
+    """They are kept, not rejected, so validate can warn about them."""
+    config = parse_config(valid(zebra=1, owner="ana"), CONFIG_PATH)
+
+    assert config.unknown_keys == ("zebra", "owner")
