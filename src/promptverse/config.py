@@ -5,8 +5,11 @@ from dataclasses import dataclass
 from pathlib import Path, PurePath
 
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.model import ROOT_TYPE, TYPE_PATTERN
 
 SUPPORTED_FORMAT_VERSION = 1
+DEFAULT_TYPES = ("fix", "feature", "refactor", "chore")
+DEFAULT_TYPE = "fix"
 PYPROJECT_FILE = "pyproject.toml"
 TOOL_TABLE = "[tool.promptverse]"
 
@@ -19,11 +22,15 @@ class Config:
         path: The file the settings were read from.
         format_version: The on-disk format version the project uses.
         prompts_dir: The prompts directory, already joined to the project root.
+        types: The values ``--type`` may take, never including ``initial``.
+        default_type: The type ``update`` uses when ``--type`` is omitted.
     """
 
     path: Path
     format_version: int
     prompts_dir: Path
+    types: tuple[str, ...]
+    default_type: str
 
     @property
     def root(self) -> Path:
@@ -142,6 +149,65 @@ def _read_dir(data: Mapping[str, object], root: Path, label: str) -> Path:
     return root.joinpath(*parts)
 
 
+def _read_types(data: Mapping[str, object], label: str) -> tuple[str, ...]:
+    """Read the optional ``types`` key.
+
+    Args:
+        data: The config table.
+        label: The config file name, used in error messages.
+
+    Returns:
+        The allowed types, or the defaults when the key is absent.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is not a list of valid type names
+            or if it contains ``initial``, which is reserved for roots.
+    """
+    if "types" not in data:
+        return DEFAULT_TYPES
+    value = data["types"]
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise _key_error(label, "types", "must be a list of text values")
+    for item in value:
+        if item == ROOT_TYPE:
+            raise _key_error(
+                label,
+                "types",
+                f"must not contain '{ROOT_TYPE}', it is reserved for roots",
+            )
+        if not TYPE_PATTERN.fullmatch(item):
+            raise _key_error(label, "types", f"has an invalid type '{item}'")
+    return tuple(value)
+
+
+def _read_default_type(
+    data: Mapping[str, object], types: tuple[str, ...], label: str
+) -> str:
+    """Read the optional ``default_type`` key.
+
+    Args:
+        data: The config table.
+        types: The allowed types.
+        label: The config file name, used in error messages.
+
+    Returns:
+        The default type, or ``fix`` when the key is absent.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is not text or not one of the types.
+    """
+    value = data.get("default_type", DEFAULT_TYPE)
+    if not isinstance(value, str):
+        raise _key_error(label, "default_type", "must be text")
+    if value not in types:
+        raise PromptverseError(
+            ErrorCode.FIELD,
+            f"{label}: key 'default_type' is '{value}', which is not in types",
+            [f"types are: {', '.join(types)}", "set default_type to one of them"],
+        )
+    return value
+
+
 def parse_config(data: Mapping[str, object], path: Path) -> Config:
     """Check a parsed config table and build a Config.
 
@@ -156,8 +222,11 @@ def parse_config(data: Mapping[str, object], path: Path) -> Config:
         PromptverseError: If a key is missing or has a wrong value.
     """
     label = config_label(path)
+    types = _read_types(data, label)
     return Config(
         path=path,
         format_version=_read_format_version(data, label),
         prompts_dir=_read_dir(data, path.parent, label),
+        types=types,
+        default_type=_read_default_type(data, types, label),
     )
