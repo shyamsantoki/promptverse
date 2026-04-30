@@ -391,3 +391,70 @@ def test_find_config_reports_a_pyproject_that_is_not_valid_toml(tmp_path: Path) 
         find_config(tmp_path, None, {})
 
     assert caught.value.message.startswith("pyproject.toml: not valid TOML (")
+
+
+def test_find_config_uses_the_explicit_path_over_the_search(tmp_path: Path) -> None:
+    """--config wins, and a relative path is taken from the start folder."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+    other = tmp_path / "other.toml"
+    other.write_text(PROMPTS_TOML)
+
+    assert find_config(tmp_path, Path("other.toml"), {}) == other
+
+
+def test_find_config_uses_the_environment_variable(tmp_path: Path) -> None:
+    """PROMPTVERSE_CONFIG replaces the search."""
+    other = tmp_path / "other.toml"
+    other.write_text(PROMPTS_TOML)
+
+    assert find_config(tmp_path, None, {"PROMPTVERSE_CONFIG": str(other)}) == other
+
+
+def test_find_config_prefers_the_explicit_path_over_the_environment(
+    tmp_path: Path,
+) -> None:
+    """--config beats the environment variable."""
+    first = tmp_path / "first.toml"
+    first.write_text(PROMPTS_TOML)
+
+    assert find_config(tmp_path, first, {"PROMPTVERSE_CONFIG": "missing.toml"}) == first
+
+
+def test_find_config_ignores_an_empty_environment_variable(tmp_path: Path) -> None:
+    """An empty value counts as unset and the search runs."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+
+    assert (
+        find_config(tmp_path, None, {"PROMPTVERSE_CONFIG": ""})
+        == tmp_path / "prompts.toml"
+    )
+
+
+@pytest.mark.parametrize("use_env", [False, True])
+def test_find_config_reports_an_explicit_path_that_is_not_a_file(
+    tmp_path: Path, use_env: bool
+) -> None:
+    """A named config that does not exist is E_NO_CONFIG, never a silent search."""
+    (tmp_path / "prompts.toml").write_text(PROMPTS_TOML)
+    missing = tmp_path / "missing.toml"
+    explicit = None if use_env else missing
+    environ = {"PROMPTVERSE_CONFIG": str(missing)} if use_env else {}
+
+    with pytest.raises(PromptverseError) as caught:
+        find_config(tmp_path, explicit, environ)
+
+    assert caught.value.code is ErrorCode.NO_CONFIG
+    assert caught.value.message == f"config file not found: {missing}"
+
+
+def test_find_config_suggests_init_when_nothing_is_found(tmp_path: Path) -> None:
+    """With no config anywhere above, the error points at prompt init."""
+    with pytest.raises(PromptverseError) as caught:
+        find_config(tmp_path, None, {})
+
+    assert caught.value.code is ErrorCode.NO_CONFIG
+    assert (
+        caught.value.message
+        == f"no prompts.toml found in {tmp_path} or any parent folder"
+    )
+    assert caught.value.hints == ("run: prompt init",)
