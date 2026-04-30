@@ -126,3 +126,70 @@ def test_parse_config_requires_dir() -> None:
         parse_config({"format_version": 1}, CONFIG_PATH)
 
     assert caught.value.message == "prompts.toml: key 'dir' is required"
+
+
+def test_parse_config_defaults_types_and_default_type() -> None:
+    """Without the keys, the spec's four types and ``fix`` apply."""
+    config = parse_config(valid(), CONFIG_PATH)
+
+    assert config.types == ("fix", "feature", "refactor", "chore")
+    assert config.default_type == "fix"
+
+
+def test_parse_config_reads_custom_types_and_default() -> None:
+    """Both keys can be set."""
+    config = parse_config(
+        valid(types=["bug", "tweak"], default_type="tweak"), CONFIG_PATH
+    )
+
+    assert (config.types, config.default_type) == (("bug", "tweak"), "tweak")
+
+
+@pytest.mark.parametrize(
+    ("types", "problem"),
+    [
+        ("fix", "must be a list of text values"),
+        ([1, 2], "must be a list of text values"),
+        (["fix", None], "must be a list of text values"),
+        (["initial", "fix"], "must not contain 'initial', it is reserved for roots"),
+        (["Fix"], "has an invalid type 'Fix'"),
+        (["1fix"], "has an invalid type '1fix'"),
+        (["a" * 25], f"has an invalid type '{'a' * 25}'"),
+        ([""], "has an invalid type ''"),
+    ],
+)
+def test_parse_config_rejects_bad_types(types: object, problem: str) -> None:
+    """Wrong shapes, bad names and the reserved ``initial`` raise E_FIELD."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config(valid(types=types, default_type="x"), CONFIG_PATH)
+
+    assert caught.value.code is ErrorCode.FIELD
+    assert caught.value.message == f"prompts.toml: key 'types' {problem}"
+
+
+def test_parse_config_rejects_a_default_type_that_is_not_allowed() -> None:
+    """The default must be one of the types, and the error lists them."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config(valid(types=["bug"], default_type="fix"), CONFIG_PATH)
+
+    assert (
+        caught.value.message
+        == "prompts.toml: key 'default_type' is 'fix', which is not in types"
+    )
+    assert caught.value.hints == ("types are: bug", "set default_type to one of them")
+
+
+def test_parse_config_rejects_the_implicit_default_when_types_leave_it_out() -> None:
+    """Setting types without ``fix`` needs an explicit default_type."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config(valid(types=["bug"]), CONFIG_PATH)
+
+    assert "'default_type' is 'fix'" in caught.value.message
+
+
+def test_parse_config_rejects_a_default_type_that_is_not_text() -> None:
+    """A number is the wrong type."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config(valid(default_type=1), CONFIG_PATH)
+
+    assert caught.value.message == "prompts.toml: key 'default_type' must be text"
