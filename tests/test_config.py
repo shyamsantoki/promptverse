@@ -72,3 +72,57 @@ def test_parse_config_refuses_a_format_newer_than_supported() -> None:
         "prompts.toml: format_version 99 is newer than this promptverse supports (1)"
     )
     assert caught.value.hints == ("upgrade promptverse",)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("prompts", "/project/prompts"),
+        ("src/prompts", "/project/src/prompts"),
+        ("./prompts", "/project/prompts"),
+        ("a/../b", "/project/b"),
+        ("a/./b/", "/project/a/b"),
+        ("a/b/..", "/project/a"),
+        ("..prompts", "/project/..prompts"),
+    ],
+)
+def test_parse_config_joins_dir_to_the_folder_holding_the_config(
+    value: str, expected: str
+) -> None:
+    """The directory is relative to the config file, with dots folded away."""
+    assert parse_config(valid(dir=value), CONFIG_PATH).prompts_dir == Path(expected)
+
+
+def test_root_is_the_folder_holding_the_config_file() -> None:
+    """Paths in the project are built from this folder."""
+    assert parse_config(valid(), CONFIG_PATH).root == Path("/project")
+
+
+@pytest.mark.parametrize(
+    "value", ["/etc", "/project/prompts", "..", "../x", "a/../../x", "../../x"]
+)
+def test_parse_config_rejects_a_dir_outside_the_project(value: str) -> None:
+    """Absolute paths and paths that climb out of the root are refused."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config(valid(dir=value), CONFIG_PATH)
+
+    assert caught.value.code is ErrorCode.DIR_OUTSIDE_PROJECT
+    assert caught.value.message == f"prompts.toml: dir '{value}' is outside the project"
+
+
+@pytest.mark.parametrize("value", ["", "   ", 5, ["a"], None])
+def test_parse_config_rejects_a_dir_that_is_not_a_path(value: object) -> None:
+    """An empty or non-text dir raises E_FIELD."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config(valid(dir=value), CONFIG_PATH)
+
+    assert caught.value.code is ErrorCode.FIELD
+    assert caught.value.message == "prompts.toml: key 'dir' must be a non-empty path"
+
+
+def test_parse_config_requires_dir() -> None:
+    """The key is mandatory."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_config({"format_version": 1}, CONFIG_PATH)
+
+    assert caught.value.message == "prompts.toml: key 'dir' is required"
