@@ -1,5 +1,6 @@
 """Finding, reading and checking the project configuration."""
 
+import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -234,3 +235,73 @@ def parse_config(data: Mapping[str, object], path: Path) -> Config:
         default_type=_read_default_type(data, types, label),
         unknown_keys=tuple(key for key in data if key not in KNOWN_KEYS),
     )
+
+
+def read_toml(path: Path) -> dict[str, object]:
+    """Read and parse a TOML file.
+
+    A leading byte order mark is accepted, because some editors add one.
+
+    Args:
+        path: The file to read.
+
+    Returns:
+        The parsed table.
+
+    Raises:
+        PromptverseError: With ``E_NO_CONFIG`` if the file cannot be read, or
+            ``E_FIELD`` if it is not valid TOML.
+    """
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as err:
+        raise PromptverseError(
+            ErrorCode.NO_CONFIG, f"cannot read {path}: {err.strerror}"
+        ) from err
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as err:
+        raise PromptverseError(
+            ErrorCode.FIELD, f"{path.name}: not valid TOML ({err})"
+        ) from err
+
+
+def tool_table(data: Mapping[str, object]) -> Mapping[str, object] | None:
+    """Pick the ``[tool.promptverse]`` table out of a parsed ``pyproject.toml``.
+
+    Args:
+        data: The parsed file.
+
+    Returns:
+        The table, or None if the file has no such table.
+    """
+    tool = data.get("tool")
+    table = tool.get("promptverse") if isinstance(tool, dict) else None
+    return table if isinstance(table, dict) else None
+
+
+def load_config(path: Path) -> Config:
+    """Read a config file and check it.
+
+    ``pyproject.toml`` is read through its ``[tool.promptverse]`` table, with the
+    same keys as ``prompts.toml``.
+
+    Args:
+        path: The config file.
+
+    Returns:
+        The validated settings.
+
+    Raises:
+        PromptverseError: If the file cannot be read, is not valid TOML, has no
+            table to read, or has a missing or wrong key.
+    """
+    data = read_toml(path)
+    if path.name != PYPROJECT_FILE:
+        return parse_config(data, path)
+    table = tool_table(data)
+    if table is None:
+        raise PromptverseError(
+            ErrorCode.NO_CONFIG, f"{path.name} has no {TOOL_TABLE} table"
+        )
+    return parse_config(table, path)
