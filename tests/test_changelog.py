@@ -1,6 +1,14 @@
 """Tests for the PROMPT.md changelog region."""
 
-from promptverse.changelog import render_changelog, render_line
+import pytest
+
+from promptverse.changelog import (
+    END_MARKER,
+    START_MARKER,
+    render_changelog,
+    render_line,
+    replace_region,
+)
 from promptverse.model import Version
 
 
@@ -65,3 +73,57 @@ def test_render_changelog_has_no_trailing_newline() -> None:
 def test_render_changelog_is_empty_without_versions() -> None:
     """No versions means no lines."""
     assert render_changelog([]) == ""
+
+
+EMPTY_REGION = f"Notes before\n\n{START_MARKER}\n{END_MARKER}\n\nNotes after\n"
+
+
+def test_replace_region_fills_an_empty_region() -> None:
+    """The lines go on their own lines between the markers."""
+    result = replace_region(EMPTY_REGION, "line one\nline two")
+
+    assert result == (
+        f"Notes before\n\n{START_MARKER}\nline one\nline two\n{END_MARKER}\n"
+        "\nNotes after\n"
+    )
+
+
+def test_replace_region_replaces_old_lines_and_keeps_the_text_around() -> None:
+    """Whatever was between the markers is dropped, the rest is untouched."""
+    old = f"before\n{START_MARKER}\nstale\nlines\n{END_MARKER}\nafter\n"
+
+    assert (
+        replace_region(old, "new")
+        == f"before\n{START_MARKER}\nnew\n{END_MARKER}\nafter\n"
+    )
+
+
+def test_replace_region_with_no_content_leaves_the_markers_adjacent() -> None:
+    """A prompt with no versions has an empty region."""
+    old = f"{START_MARKER}\nstale\n{END_MARKER}\n"
+
+    assert replace_region(old, "") == f"{START_MARKER}\n{END_MARKER}\n"
+
+
+def test_replace_region_is_idempotent() -> None:
+    """Writing the same lines twice changes nothing the second time."""
+    once = replace_region(EMPTY_REGION, "a\nb")
+
+    assert once is not None
+    assert replace_region(once, "a\nb") == once
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no markers at all\n",
+        f"{START_MARKER}\nonly a start\n",
+        f"only an end\n{END_MARKER}\n",
+        f"{END_MARKER}\nreversed\n{START_MARKER}\n",
+        f"{START_MARKER}\n{START_MARKER}\n{END_MARKER}\n",
+        f"{START_MARKER}\n{END_MARKER}\n{END_MARKER}\n",
+    ],
+)
+def test_replace_region_returns_none_when_the_markers_are_not_usable(text: str) -> None:
+    """Missing, repeated or reversed markers mean the text is left alone."""
+    assert replace_region(text, "line") is None
