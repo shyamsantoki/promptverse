@@ -2,6 +2,8 @@
 
 from collections.abc import Iterable
 
+from promptverse.frontmatter import BOM, split_front_matter
+from promptverse.hashing import normalize_newlines
 from promptverse.ids import parse_id
 from promptverse.model import ROOT_PARENT, Version
 
@@ -65,3 +67,28 @@ def replace_region(text: str, content: str) -> str | None:
         return None
     middle = f"\n{content}\n" if content else "\n"
     return text[:start] + middle + text[end:]
+
+
+def update_changelog(text: str, versions: Iterable[Version], source: str) -> str | None:
+    """Regenerate the changelog region of a PROMPT.md file.
+
+    The front matter is checked and copied through untouched, and markers are
+    only looked for below it, so a marker mentioned in a field is not mistaken
+    for the real one. The result uses LF newlines and has no BOM.
+
+    Args:
+        text: The whole PROMPT.md file.
+        versions: The versions of the prompt.
+        source: A name for the file, used in error messages.
+
+    Returns:
+        The updated file text, or None if the markers are missing or unusable.
+
+    Raises:
+        PromptverseError: With ``E_FRONTMATTER`` if the front matter is broken.
+    """
+    normalized = normalize_newlines(text.removeprefix(BOM))
+    _, body = split_front_matter(normalized, source)
+    head = normalized[: len(normalized) - len(body)]
+    updated = replace_region(body, render_changelog(versions))
+    return None if updated is None else head + updated
