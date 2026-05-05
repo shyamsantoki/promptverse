@@ -1,6 +1,6 @@
 """Tests for the PROMPT.md changelog region."""
 
-from promptverse.changelog import render_line
+from promptverse.changelog import render_changelog, render_line
 from promptverse.model import Version
 
 
@@ -37,3 +37,31 @@ def test_render_line_drops_the_seconds_from_the_time() -> None:
     version = make_version("20250102T030459Z", None, "initial", "m")
 
     assert "(2025-01-02 03:04 UTC)" in render_line(version)
+
+
+ROOT = make_version("20251130T190234Z", None, "initial", "Initial version")
+FIX = make_version("20251201T101500Z", "20251130T190234Z", "fix", "added example")
+BRANCH = make_version(
+    "20251202T140000Z", "20251130T190234Z", "refactor", "tightened wording"
+)
+
+
+def test_render_changelog_has_one_line_per_version_in_id_order() -> None:
+    """Input order does not matter, the oldest ID comes first."""
+    result = render_changelog([BRANCH, ROOT, FIX])
+
+    assert result.split("\n") == [
+        render_line(ROOT),
+        render_line(FIX),
+        render_line(BRANCH),
+    ]
+
+
+def test_render_changelog_has_no_trailing_newline() -> None:
+    """The caller decides how to place the text between the markers."""
+    assert not render_changelog([ROOT]).endswith("\n")
+
+
+def test_render_changelog_is_empty_without_versions() -> None:
+    """No versions means no lines."""
+    assert render_changelog([]) == ""
