@@ -1,0 +1,99 @@
+"""Plans: the file operations a command wants to run, built without writing."""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import assert_never
+
+
+@dataclass(frozen=True)
+class WriteFile:
+    """Write a file, creating it or replacing its content.
+
+    Attributes:
+        path: Where to write.
+        content: The full new text of the file.
+        is_new: True if the file does not exist yet, so the summary says create
+            instead of change.
+    """
+
+    path: Path
+    content: str
+    is_new: bool
+
+
+@dataclass(frozen=True)
+class DeleteFile:
+    """Delete one file.
+
+    Attributes:
+        path: The file to delete.
+    """
+
+    path: Path
+
+
+@dataclass(frozen=True)
+class RenameDir:
+    """Rename a directory.
+
+    Attributes:
+        source: The directory to rename.
+        target: Its new path. It must not exist.
+    """
+
+    source: Path
+    target: Path
+
+
+@dataclass(frozen=True)
+class DeleteDir:
+    """Delete a directory and everything in it.
+
+    Attributes:
+        path: The directory to delete.
+    """
+
+    path: Path
+
+
+type Operation = WriteFile | DeleteFile | RenameDir | DeleteDir
+
+
+def show_path(path: Path, base: Path) -> str:
+    """Format a path for display, relative to a base when it lies inside it.
+
+    Args:
+        path: The path to show.
+        base: The folder to make it relative to, normally the project root.
+
+    Returns:
+        The path with forward slashes, relative to ``base`` if possible.
+    """
+    if path.is_relative_to(base):
+        return path.relative_to(base).as_posix()
+    return path.as_posix()
+
+
+def describe_operation(operation: Operation, base: Path) -> str:
+    """Describe one operation in a line for the plan summary.
+
+    Args:
+        operation: The operation to describe.
+        base: The folder paths are shown relative to.
+
+    Returns:
+        A line such as ``create src/prompts/x/PROMPT.md``.
+    """
+    match operation:
+        case WriteFile():
+            verb = "create" if operation.is_new else "change"
+            return f"{verb} {show_path(operation.path, base)}"
+        case DeleteFile():
+            return f"delete {show_path(operation.path, base)}"
+        case RenameDir():
+            source = show_path(operation.source, base)
+            return f"rename {source} -> {show_path(operation.target, base)}"
+        case DeleteDir():
+            return f"delete directory {show_path(operation.path, base)}"
+        case _:
+            assert_never(operation)
