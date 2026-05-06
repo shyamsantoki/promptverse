@@ -8,7 +8,9 @@ from promptverse.changelog import (
     render_changelog,
     render_line,
     replace_region,
+    update_changelog,
 )
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.model import Version
 
 
@@ -127,3 +129,62 @@ def test_replace_region_is_idempotent() -> None:
 def test_replace_region_returns_none_when_the_markers_are_not_usable(text: str) -> None:
     """Missing, repeated or reversed markers mean the text is left alone."""
     assert replace_region(text, "line") is None
+
+
+SOURCE = "PROMPT.md"
+FRONT_MATTER = "---\nname: user onboarding\npurpose: Asks the user questions.\n---\n\n"
+PROMPT_MD = f"{FRONT_MATTER}Intro text\n\n{START_MARKER}\n{END_MARKER}\n\nOutro text\n"
+
+
+def test_update_changelog_fills_the_region_and_keeps_everything_else() -> None:
+    """Front matter and the text around the markers come through unchanged."""
+    result = update_changelog(PROMPT_MD, [ROOT, FIX], SOURCE)
+
+    assert result == (
+        f"{FRONT_MATTER}Intro text\n\n{START_MARKER}\n"
+        f"{render_line(ROOT)}\n{render_line(FIX)}\n"
+        f"{END_MARKER}\n\nOutro text\n"
+    )
+
+
+def test_update_changelog_is_idempotent() -> None:
+    """Running it on its own output changes nothing."""
+    once = update_changelog(PROMPT_MD, [ROOT, FIX], SOURCE)
+
+    assert once is not None
+    assert update_changelog(once, [ROOT, FIX], SOURCE) == once
+
+
+def test_update_changelog_ignores_markers_mentioned_in_the_front_matter() -> None:
+    """Only the body is searched, so a marker inside a field is just text."""
+    front = f"---\npurpose: wraps {START_MARKER} in docs\n---\n\n"
+    text = f"{front}{START_MARKER}\n{END_MARKER}\n"
+
+    result = update_changelog(text, [ROOT], SOURCE)
+
+    assert result == f"{front}{START_MARKER}\n{render_line(ROOT)}\n{END_MARKER}\n"
+
+
+def test_update_changelog_writes_lf_newlines_and_drops_a_bom() -> None:
+    """A file saved with CRLF and a BOM is written back clean."""
+    text = "\ufeff" + PROMPT_MD.replace("\n", "\r\n")
+
+    result = update_changelog(text, [ROOT], SOURCE)
+
+    assert result is not None
+    assert "\r" not in result
+    assert not result.startswith("\ufeff")
+
+
+def test_update_changelog_returns_none_when_the_markers_are_missing() -> None:
+    """The caller warns, and nothing is inserted."""
+    assert update_changelog(f"{FRONT_MATTER}No markers here\n", [ROOT], SOURCE) is None
+
+
+def test_update_changelog_rejects_broken_front_matter() -> None:
+    """A file that does not start with the delimiter is E_FRONTMATTER."""
+    with pytest.raises(PromptverseError) as caught:
+        update_changelog(f"{START_MARKER}\n{END_MARKER}\n", [ROOT], SOURCE)
+
+    assert caught.value.code is ErrorCode.FRONTMATTER
+    assert caught.value.message == "PROMPT.md: line 1 must be exactly '---'"
