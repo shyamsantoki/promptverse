@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
+from promptverse.errors import ErrorCode, PromptverseError
+
 
 @dataclass(frozen=True)
 class WriteFile:
@@ -133,3 +135,45 @@ def render_plan(plan: Plan, base: Path) -> str:
     if not lines:
         return NO_CHANGES
     return "\n".join(["Planned changes:", *(f"  {line}" for line in lines)])
+
+
+def _paths(operation: Operation) -> tuple[Path, ...]:
+    """List every path an operation touches.
+
+    Args:
+        operation: The operation to inspect.
+
+    Returns:
+        The one path, or the source and target of a rename.
+    """
+    match operation:
+        case RenameDir():
+            return (operation.source, operation.target)
+        case WriteFile() | DeleteFile() | DeleteDir():
+            return (operation.path,)
+        case _:
+            assert_never(operation)
+
+
+def check_inside(plan: Plan, root: Path) -> None:
+    """Refuse a plan that would touch anything outside the prompts directory.
+
+    The check reads path text only. A path must be below ``root``, never ``root``
+    itself, and must not contain a ``..`` part. Symlinks are the job of the code
+    that opens the files.
+
+    Args:
+        plan: The plan to check.
+        root: The prompts directory.
+
+    Raises:
+        PromptverseError: With ``E_PATH_ESCAPE`` naming the first offending path.
+    """
+    for operation in plan.operations:
+        for path in _paths(operation):
+            if ".." in path.parts or path == root or not path.is_relative_to(root):
+                raise PromptverseError(
+                    ErrorCode.PATH_ESCAPE,
+                    f"{path} is not inside the prompts directory {root}",
+                    ["a plan may only touch files below the prompts directory"],
+                )
