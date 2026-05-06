@@ -97,3 +97,39 @@ def describe_operation(operation: Operation, base: Path) -> str:
             return f"delete directory {show_path(operation.path, base)}"
         case _:
             assert_never(operation)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Everything a command intends to do, in order.
+
+    Attributes:
+        operations: The file operations, in the order they must run.
+        notes: Extra lines for the summary that explain effects the operations
+            do not show on their own, such as ``VERSION: none -> <id>`` or a
+            tag that moves.
+    """
+
+    operations: tuple[Operation, ...] = ()
+    notes: tuple[str, ...] = ()
+
+
+NO_CHANGES = "No changes."
+
+
+def render_plan(plan: Plan, base: Path) -> str:
+    """Write the summary printed by ``--dry-run`` and by confirmations.
+
+    Args:
+        plan: The plan to summarize.
+        base: The folder paths are shown relative to.
+
+    Returns:
+        One indented line per operation, then the notes, under a heading. The
+        text is ``No changes.`` for an empty plan.
+    """
+    lines = [describe_operation(operation, base) for operation in plan.operations]
+    lines.extend(plan.notes)
+    if not lines:
+        return NO_CHANGES
+    return "\n".join(["Planned changes:", *(f"  {line}" for line in lines)])
