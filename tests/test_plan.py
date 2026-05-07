@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import (
     DeleteDir,
     DeleteFile,
@@ -12,6 +13,7 @@ from promptverse.plan import (
     Plan,
     RenameDir,
     WriteFile,
+    check_inside,
     describe_operation,
     render_plan,
     show_path,
@@ -98,3 +100,63 @@ def test_render_plan_says_no_changes_for_an_empty_plan() -> None:
 def test_a_default_plan_is_empty() -> None:
     """Both parts default to empty tuples."""
     assert (Plan().operations, Plan().notes) == ((), ())
+
+
+ROOT = BASE / "src" / "prompts"
+
+
+def test_check_inside_accepts_paths_below_the_prompts_directory() -> None:
+    """Writes, deletes and renames inside the directory pass."""
+    plan = Plan(
+        operations=(
+            WriteFile(ROOT / "a" / "PROMPT.md", "text", is_new=True),
+            DeleteFile(ROOT / "a" / "old.md"),
+            RenameDir(ROOT / "a", ROOT / "b"),
+            DeleteDir(ROOT / "c"),
+        )
+    )
+
+    check_inside(plan, ROOT)
+
+
+def test_check_inside_accepts_an_empty_plan() -> None:
+    """A plan with no operations touches nothing."""
+    check_inside(Plan(), ROOT)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        WriteFile(BASE / "outside.md", "x", is_new=True),
+        WriteFile(ROOT / ".." / "outside.md", "x", is_new=True),
+        WriteFile(ROOT / "a" / ".." / ".." / "x", "x", is_new=True),
+        WriteFile(BASE / "src" / "prompts-evil" / "x", "x", is_new=True),
+        DeleteFile(Path("/etc/passwd")),
+        DeleteDir(ROOT),
+        DeleteDir(BASE / "src"),
+        RenameDir(ROOT / "a", BASE / "elsewhere"),
+        RenameDir(BASE / "elsewhere", ROOT / "a"),
+    ],
+)
+def test_check_inside_refuses_paths_that_escape(operation: Operation) -> None:
+    """Outside paths, dot-dot parts, a same-prefix sibling and the root all fail."""
+    with pytest.raises(PromptverseError) as caught:
+        check_inside(Plan(operations=(operation,)), ROOT)
+
+    assert caught.value.code is ErrorCode.PATH_ESCAPE
+    assert caught.value.message.endswith(f"is not inside the prompts directory {ROOT}")
+
+
+def test_check_inside_names_the_first_bad_path() -> None:
+    """The error points at the offending path, not at a good one before it."""
+    plan = Plan(
+        operations=(
+            WriteFile(ROOT / "ok.md", "x", is_new=True),
+            DeleteFile(BASE / "bad.md"),
+        )
+    )
+
+    with pytest.raises(PromptverseError) as caught:
+        check_inside(plan, ROOT)
+
+    assert caught.value.message.startswith(f"{BASE / 'bad.md'} is not inside")
