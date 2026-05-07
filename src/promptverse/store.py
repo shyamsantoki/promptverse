@@ -2,8 +2,11 @@
 
 import re
 from enum import StrEnum
+from pathlib import Path
 
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.ids import is_valid_id
+from promptverse.resolve import NAME_PATTERN, validate_name
 
 PROMPT_FILE = "PROMPT.md"
 ACTIVE_FILE = "VERSION"
@@ -51,3 +54,67 @@ def classify_name(name: str) -> EntryKind:
     if stem != name and ID_SHAPE.fullmatch(stem):
         return EntryKind.VERSION if is_valid_id(stem) else EntryKind.BAD_VERSION_ID
     return EntryKind.STRAY
+
+
+def _is_below(path: Path, root: Path) -> bool:
+    """Tell whether a path, with symlinks followed, lies strictly below a folder.
+
+    Args:
+        path: The path to check. It does not have to exist.
+        root: The folder it must stay inside.
+
+    Returns:
+        True if the resolved path is inside the resolved folder and not the folder.
+    """
+    resolved_root = root.resolve()
+    resolved = path.resolve()
+    return resolved != resolved_root and resolved.is_relative_to(resolved_root)
+
+
+def prompt_path(prompts_dir: Path, name: str) -> Path:
+    """Build the directory path of a prompt, after checking the name.
+
+    The name is validated before any path is built, and the result is resolved
+    so a symlink that leads out of the prompts directory is refused.
+
+    Args:
+        prompts_dir: The prompts directory from the config.
+        name: The prompt name.
+
+    Returns:
+        The path ``prompts_dir/name``. The directory may not exist.
+
+    Raises:
+        PromptverseError: With ``E_BAD_NAME`` if the name is not valid, or
+            ``E_PATH_ESCAPE`` if the path leads outside the prompts directory.
+    """
+    path = prompts_dir / validate_name(name)
+    if not _is_below(path, prompts_dir):
+        raise PromptverseError(
+            ErrorCode.PATH_ESCAPE,
+            f"{path} leads outside the prompts directory {prompts_dir}",
+        )
+    return path
+
+
+def list_prompt_names(prompts_dir: Path) -> list[str]:
+    """List the prompts in the prompts directory.
+
+    Files, directories whose names are not valid prompt names (including the
+    temporary ones), and symlinks that lead outside are not prompts.
+
+    Args:
+        prompts_dir: The prompts directory. It may not exist yet.
+
+    Returns:
+        The prompt names in ascending order.
+    """
+    if not prompts_dir.is_dir():
+        return []
+    return sorted(
+        entry.name
+        for entry in prompts_dir.iterdir()
+        if NAME_PATTERN.fullmatch(entry.name)
+        and entry.is_dir()
+        and _is_below(entry, prompts_dir)
+    )
