@@ -1,8 +1,11 @@
 """Tests for reading prompt directories and applying plans."""
 
+from pathlib import Path
+
 import pytest
 
-from promptverse.store import EntryKind, classify_name
+from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.store import EntryKind, classify_name, list_prompt_names, prompt_path
 
 
 @pytest.mark.parametrize(
@@ -48,3 +51,62 @@ def test_classify_name_recognizes_the_files_of_a_prompt(
 def test_classify_name_treats_everything_else_as_stray(name: str) -> None:
     """Near misses and unrelated files are stray, so validate can warn about them."""
     assert classify_name(name) is EntryKind.STRAY
+
+
+def test_prompt_path_joins_a_valid_name(tmp_path: Path) -> None:
+    """The prompt directory is the prompts directory plus the name."""
+    assert prompt_path(tmp_path, "onboarding") == tmp_path / "onboarding"
+
+
+@pytest.mark.parametrize("name", ["../x", "a/b", "..", "", "Upper", "/etc"])
+def test_prompt_path_rejects_a_bad_name_before_building_a_path(
+    tmp_path: Path, name: str
+) -> None:
+    """Names that could climb or nest never reach the filesystem."""
+    with pytest.raises(PromptverseError) as caught:
+        prompt_path(tmp_path, name)
+
+    assert caught.value.code is ErrorCode.BAD_NAME
+
+
+def test_prompt_path_refuses_a_symlink_that_leaves_the_prompts_directory(
+    tmp_path: Path,
+) -> None:
+    """A prompt directory that is a link to somewhere else is an escape."""
+    prompts = tmp_path / "prompts"
+    outside = tmp_path / "outside"
+    prompts.mkdir()
+    outside.mkdir()
+    (prompts / "linked").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(PromptverseError) as caught:
+        prompt_path(prompts, "linked")
+
+    assert caught.value.code is ErrorCode.PATH_ESCAPE
+
+
+def test_prompt_path_allows_a_directory_that_does_not_exist_yet(tmp_path: Path) -> None:
+    """A new prompt has no directory until add creates it."""
+    assert not prompt_path(tmp_path, "fresh").exists()
+
+
+def test_list_prompt_names_is_empty_when_the_directory_is_missing(
+    tmp_path: Path,
+) -> None:
+    """Before init creates the directory there are no prompts."""
+    assert list_prompt_names(tmp_path / "missing") == []
+
+
+def test_list_prompt_names_returns_only_valid_prompt_directories_sorted(
+    tmp_path: Path,
+) -> None:
+    """Files, bad names, temp directories and outside links are left out."""
+    prompts = tmp_path / "prompts"
+    outside = tmp_path / "outside"
+    for name in ("zeta", "alpha", "Upper", ".promptverse-tmp-ab12", "has space"):
+        (prompts / name).mkdir(parents=True)
+    outside.mkdir()
+    (prompts / "notes.md").write_text("not a prompt")
+    (prompts / "linked").symlink_to(outside, target_is_directory=True)
+
+    assert list_prompt_names(prompts) == ["alpha", "zeta"]
