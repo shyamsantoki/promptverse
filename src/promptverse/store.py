@@ -195,6 +195,23 @@ class PromptState:
     stale_files: tuple[str, ...] = ()
     stray_files: tuple[str, ...] = ()
 
+    def ensure_loadable(self) -> None:
+        """Stop a command from acting on a prompt that did not load cleanly.
+
+        Raises:
+            PromptverseError: The first load error, or ``E_BAD_VERSION_ID`` for a
+                file named like a version whose date is impossible.
+        """
+        if self.errors:
+            raise self.errors[0]
+        if self.bad_version_files:
+            raise PromptverseError(
+                ErrorCode.BAD_VERSION_ID,
+                f"{self.bad_version_files[0]} looks like a version file but is not "
+                "a valid UTC date and time",
+                ["rename or remove it"],
+            )
+
 
 def _read_text(path: Path) -> str:
     """Read a UTF-8 text file, dropping a byte order mark.
