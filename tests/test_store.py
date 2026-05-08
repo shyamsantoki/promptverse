@@ -10,6 +10,7 @@ from promptverse.store import (
     classify_name,
     list_prompt_names,
     prompt_path,
+    read_prompt,
     scan_directory,
 )
 
@@ -208,3 +209,94 @@ def test_scan_directory_treats_a_broken_symlink_as_stray(tmp_path: Path) -> None
     scan = scan_directory(directory)
 
     assert (scan[EntryKind.TAGS], scan[EntryKind.STRAY]) == ((), ("TAGS",))
+
+
+ROOT_ID = "20251130T190234Z"
+CHILD_ID = "20251201T101500Z"
+ROOT_TEXT = (
+    "---\ntype: initial\nmessage: Initial version\nparent: ROOT\n---\n\nHello ${name}\n"
+)
+CHILD_TEXT = (
+    "---\ntype: fix\nmessage: added example\n"
+    f"parent: {ROOT_ID}\n---\n\nHello ${{name}}, hi\n"
+)
+
+
+def write_prompt(prompts: Path, name: str = "onboarding", **files: str) -> Path:
+    """Create a prompt directory holding the given files, keyed by file name."""
+    directory = prompts / name
+    directory.mkdir(parents=True)
+    for file_name, content in files.items():
+        (directory / file_name.replace("__", ".")).write_text(content, encoding="utf-8")
+    return directory
+
+
+def full_prompt(prompts: Path) -> Path:
+    """Create a prompt with two versions, an active pointer, a tag and a PROMPT.md."""
+    return write_prompt(
+        prompts,
+        **{
+            f"{ROOT_ID}__md": ROOT_TEXT,
+            f"{CHILD_ID}__md": CHILD_TEXT,
+            "VERSION": f"{ROOT_ID}\n",
+            "TAGS": f"prod {ROOT_ID}\n",
+            "PROMPT__md": "---\nname: onboarding\n---\n\nnotes\n",
+        },
+    )
+
+
+def test_read_prompt_loads_versions_active_tags_and_prompt_md(tmp_path: Path) -> None:
+    """Every part of a complete prompt directory is read."""
+    directory = full_prompt(tmp_path)
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert state.name == "onboarding"
+    assert state.path == directory
+    assert sorted(state.versions) == [ROOT_ID, CHILD_ID]
+    assert state.versions[CHILD_ID].parent == ROOT_ID
+    assert state.versions[CHILD_ID].body == "Hello ${name}, hi\n"
+    assert state.active == ROOT_ID
+    assert dict(state.tags) == {"prod": ROOT_ID}
+    assert state.prompt_md == "---\nname: onboarding\n---\n\nnotes\n"
+    assert (
+        state.errors,
+        state.bad_version_files,
+        state.stale_files,
+        state.stray_files,
+    ) == (
+        (),
+        (),
+        (),
+        (),
+    )
+
+
+def test_read_prompt_uses_defaults_when_the_optional_files_are_missing(
+    tmp_path: Path,
+) -> None:
+    """A prompt with only a version has no active version, tags or PROMPT.md."""
+    write_prompt(tmp_path, **{f"{ROOT_ID}__md": ROOT_TEXT})
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert (state.active, dict(state.tags), state.prompt_md) == (None, {}, None)
+
+
+def test_read_prompt_treats_a_blank_version_file_as_no_active_version(
+    tmp_path: Path,
+) -> None:
+    """A new prompt has an empty VERSION file."""
+    write_prompt(tmp_path, **{f"{ROOT_ID}__md": ROOT_TEXT, "VERSION": ""})
+
+    assert read_prompt(tmp_path, "onboarding").active is None
+
+
+def test_read_prompt_drops_a_byte_order_mark(tmp_path: Path) -> None:
+    """A version file saved with a BOM still loads."""
+    write_prompt(tmp_path, **{f"{ROOT_ID}__md": "\ufeff" + ROOT_TEXT})
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert state.errors == ()
+    assert ROOT_ID in state.versions
