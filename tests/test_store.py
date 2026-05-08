@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.store import EntryKind, classify_name, list_prompt_names, prompt_path
+from promptverse.store import (
+    EntryKind,
+    classify_name,
+    list_prompt_names,
+    prompt_path,
+    scan_directory,
+)
 
 
 @pytest.mark.parametrize(
@@ -110,3 +116,95 @@ def test_list_prompt_names_returns_only_valid_prompt_directories_sorted(
     (prompts / "linked").symlink_to(outside, target_is_directory=True)
 
     assert list_prompt_names(prompts) == ["alpha", "zeta"]
+
+
+def make_prompt_dir(tmp_path: Path) -> Path:
+    """Create a prompt directory holding one of each kind of entry."""
+    directory = tmp_path / "prompt"
+    directory.mkdir()
+    for name in (
+        "20251201T101500Z.md",
+        "20251130T190234Z.md",
+        "20251139T190234Z.md",
+        "PROMPT.md",
+        "VERSION",
+        "TAGS",
+        ".promptverse-tmp-ab12",
+        "notes.txt",
+    ):
+        (directory / name).write_text("x")
+    return directory
+
+
+def test_scan_directory_groups_entries_by_kind_in_order(tmp_path: Path) -> None:
+    """Every known kind is found, and versions are sorted by ID."""
+    scan = scan_directory(make_prompt_dir(tmp_path))
+
+    assert scan[EntryKind.VERSION] == ("20251130T190234Z.md", "20251201T101500Z.md")
+    assert scan[EntryKind.BAD_VERSION_ID] == ("20251139T190234Z.md",)
+    assert scan[EntryKind.PROMPT_MD] == ("PROMPT.md",)
+    assert scan[EntryKind.ACTIVE] == ("VERSION",)
+    assert scan[EntryKind.TAGS] == ("TAGS",)
+    assert scan[EntryKind.TEMP] == (".promptverse-tmp-ab12",)
+    assert scan[EntryKind.STRAY] == ("notes.txt",)
+
+
+def test_scan_directory_lists_every_kind_even_when_empty(tmp_path: Path) -> None:
+    """An empty directory still has an entry per kind."""
+    directory = tmp_path / "empty"
+    directory.mkdir()
+
+    assert set(scan_directory(directory)) == set(EntryKind)
+    assert not any(scan_directory(directory).values())
+
+
+def test_scan_directory_treats_a_subdirectory_as_stray(tmp_path: Path) -> None:
+    """A directory named like a version file is not a version."""
+    directory = tmp_path / "prompt"
+    (directory / "20251130T190234Z.md").mkdir(parents=True)
+
+    scan = scan_directory(directory)
+
+    assert (scan[EntryKind.VERSION], scan[EntryKind.STRAY]) == (
+        (),
+        ("20251130T190234Z.md",),
+    )
+
+
+def test_scan_directory_treats_a_symlink_out_of_the_directory_as_stray(
+    tmp_path: Path,
+) -> None:
+    """A link to a file elsewhere is never read as a version."""
+    directory = tmp_path / "prompt"
+    directory.mkdir()
+    secret = tmp_path / "secret.md"
+    secret.write_text("secret")
+    (directory / "20251130T190234Z.md").symlink_to(secret)
+
+    scan = scan_directory(directory)
+
+    assert (scan[EntryKind.VERSION], scan[EntryKind.STRAY]) == (
+        (),
+        ("20251130T190234Z.md",),
+    )
+
+
+def test_scan_directory_follows_a_symlink_that_stays_inside(tmp_path: Path) -> None:
+    """A link to another file in the same prompt directory is fine."""
+    directory = tmp_path / "prompt"
+    directory.mkdir()
+    (directory / "real.txt").write_text("x")
+    (directory / "VERSION").symlink_to(directory / "real.txt")
+
+    assert scan_directory(directory)[EntryKind.ACTIVE] == ("VERSION",)
+
+
+def test_scan_directory_treats_a_broken_symlink_as_stray(tmp_path: Path) -> None:
+    """A link to nothing is not a file."""
+    directory = tmp_path / "prompt"
+    directory.mkdir()
+    (directory / "TAGS").symlink_to(directory / "missing")
+
+    scan = scan_directory(directory)
+
+    assert (scan[EntryKind.TAGS], scan[EntryKind.STRAY]) == ((), ("TAGS",))
