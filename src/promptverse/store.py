@@ -17,7 +17,9 @@ PROMPT_FILE = "PROMPT.md"
 ACTIVE_FILE = "VERSION"
 TAGS_FILE = "TAGS"
 VERSION_SUFFIX = ".md"
-TEMP_PREFIXES = (".promptverse-tmp-", ".promptverse-bak-")
+TEMP_PREFIX = ".promptverse-tmp-"
+BACKUP_PREFIX = ".promptverse-bak-"
+TEMP_PREFIXES = (TEMP_PREFIX, BACKUP_PREFIX)
 
 # The shape of an ID, without checking that it is a real date.
 ID_SHAPE = re.compile(r"[0-9]{8}T[0-9]{6}Z")
