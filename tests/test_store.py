@@ -401,3 +401,49 @@ def test_read_prompt_reports_bad_ids_stale_files_and_stray_files(
     assert state.stale_files == (".promptverse-bak-cd34", ".promptverse-tmp-ab12")
     assert state.stray_files == ("notes.txt",)
     assert list(state.versions) == [ROOT_ID]
+
+
+def test_ensure_loadable_passes_for_a_clean_prompt(tmp_path: Path) -> None:
+    """Nothing is raised when everything loaded."""
+    full_prompt(tmp_path)
+
+    read_prompt(tmp_path, "onboarding").ensure_loadable()
+
+
+def test_ensure_loadable_ignores_stale_and_stray_files(tmp_path: Path) -> None:
+    """Leftovers only warn, so they never block a command."""
+    write_prompt(
+        tmp_path,
+        **{
+            f"{ROOT_ID}__md": ROOT_TEXT,
+            ".promptverse-tmp-ab12": "x",
+            "notes__txt": "x",
+        },
+    )
+
+    read_prompt(tmp_path, "onboarding").ensure_loadable()
+
+
+def test_ensure_loadable_raises_the_first_load_error(tmp_path: Path) -> None:
+    """A broken version file blocks the command with its own error."""
+    write_prompt(tmp_path, **{f"{ROOT_ID}__md": "no front matter"})
+
+    with pytest.raises(PromptverseError) as caught:
+        read_prompt(tmp_path, "onboarding").ensure_loadable()
+
+    assert caught.value.code is ErrorCode.FRONTMATTER
+
+
+def test_ensure_loadable_raises_for_a_file_with_an_impossible_date(
+    tmp_path: Path,
+) -> None:
+    """A look-alike version file is E_BAD_VERSION_ID."""
+    write_prompt(tmp_path, **{f"{ROOT_ID}__md": ROOT_TEXT, "20251139T190234Z__md": "x"})
+
+    with pytest.raises(PromptverseError) as caught:
+        read_prompt(tmp_path, "onboarding").ensure_loadable()
+
+    assert caught.value.code is ErrorCode.BAD_VERSION_ID
+    assert caught.value.message.startswith(
+        "20251139T190234Z.md looks like a version file"
+    )
