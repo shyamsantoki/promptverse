@@ -300,3 +300,37 @@ def test_read_prompt_drops_a_byte_order_mark(tmp_path: Path) -> None:
 
     assert state.errors == ()
     assert ROOT_ID in state.versions
+
+
+def test_read_prompt_lists_the_existing_prompts_when_one_is_missing(
+    tmp_path: Path,
+) -> None:
+    """The error helps the user find the right name."""
+    write_prompt(tmp_path, "beta")
+    write_prompt(tmp_path, "alpha")
+
+    with pytest.raises(PromptverseError) as caught:
+        read_prompt(tmp_path, "gamma")
+
+    assert caught.value.code is ErrorCode.PROMPT_NOT_FOUND
+    assert caught.value.message == "no prompt named 'gamma'"
+    assert caught.value.hints == ("existing prompts: alpha, beta",)
+
+
+def test_read_prompt_suggests_add_when_there_are_no_prompts(tmp_path: Path) -> None:
+    """An empty project points at the add command."""
+    with pytest.raises(PromptverseError) as caught:
+        read_prompt(tmp_path, "gamma")
+
+    assert caught.value.hints == ("no prompts yet, run: prompt add --name NAME",)
+
+
+@pytest.mark.parametrize("name", ["../x", "a/b", "Upper"])
+def test_read_prompt_rejects_an_unsafe_name_before_touching_disk(
+    tmp_path: Path, name: str
+) -> None:
+    """A bad name is E_BAD_NAME, not a missing prompt."""
+    with pytest.raises(PromptverseError) as caught:
+        read_prompt(tmp_path, name)
+
+    assert caught.value.code is ErrorCode.BAD_NAME
