@@ -1,10 +1,13 @@
 """Applying a plan to the filesystem, all or nothing on a best-effort basis."""
 
 import logging
+import os
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from promptverse.store import TEMP_PREFIX
 
 TOKEN_BYTES = 6
 
@@ -52,3 +55,40 @@ class _Journal:
     pending_temps: list[Path] = field(default_factory=list)
     backups: list[Path] = field(default_factory=list)
     created_dirs: list[Path] = field(default_factory=list)
+
+
+def _make_dirs(directory: Path, journal: _Journal) -> None:
+    """Create a directory and any missing parents, remembering what was new.
+
+    Args:
+        directory: The directory that must exist.
+        journal: Where created directories are recorded.
+    """
+    missing = [path for path in (directory, *directory.parents) if not path.exists()]
+    for path in reversed(missing):
+        path.mkdir()
+        journal.created_dirs.append(path)
+
+
+def _write_temp(path: Path, content: str, journal: _Journal) -> Path:
+    """Write new content to a temporary file next to its destination.
+
+    The file is flushed and synced, so the later rename cannot expose a file
+    that is only half on disk.
+
+    Args:
+        path: The destination the content is meant for.
+        content: The text to write, as UTF-8 with LF newlines.
+        journal: Where the temporary file is recorded.
+
+    Returns:
+        The path of the temporary file.
+    """
+    _make_dirs(path.parent, journal)
+    temp = path.parent / f"{TEMP_PREFIX}{journal.token()}"
+    journal.pending_temps.append(temp)
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
+    return temp
