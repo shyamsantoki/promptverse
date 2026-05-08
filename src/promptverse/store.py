@@ -2,11 +2,13 @@
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.ids import is_valid_id
+from promptverse.model import Version
 from promptverse.resolve import NAME_PATTERN, validate_name
 
 PROMPT_FILE = "PROMPT.md"
@@ -157,3 +159,56 @@ def scan_directory(directory: Path) -> Mapping[EntryKind, tuple[str, ...]]:
     for entry in directory.iterdir():
         names[_entry_kind(entry, directory)].append(entry.name)
     return {kind: tuple(sorted(found)) for kind, found in names.items()}
+
+
+@dataclass(frozen=True)
+class PromptState:
+    """Everything read from one prompt directory.
+
+    A broken file does not stop the others from loading, so ``validate`` can
+    report every problem in one run. Commands that change things call
+    ``ensure_loadable`` first.
+
+    Attributes:
+        name: The prompt name.
+        path: The prompt directory.
+        versions: The versions that loaded, by ID.
+        active: The text of the VERSION file, or None if blank or missing.
+        tags: Tag names mapped to version IDs.
+        prompt_md: The text of PROMPT.md, or None if the file is missing.
+        errors: The load errors, such as a version file with broken front matter.
+        bad_version_files: Names shaped like a version file with an impossible date.
+        stale_files: Leftover temporary and backup entries.
+        stray_files: Entries the tool does not recognize.
+    """
+
+    name: str
+    path: Path
+    versions: Mapping[str, Version]
+    active: str | None
+    tags: Mapping[str, str]
+    prompt_md: str | None
+    errors: tuple[PromptverseError, ...] = ()
+    bad_version_files: tuple[str, ...] = ()
+    stale_files: tuple[str, ...] = ()
+    stray_files: tuple[str, ...] = ()
+
+
+def _read_text(path: Path) -> str:
+    """Read a UTF-8 text file, dropping a byte order mark.
+
+    Args:
+        path: The file to read.
+
+    Returns:
+        The text, with the newlines as stored.
+
+    Raises:
+        PromptverseError: With ``E_FRONTMATTER`` if the bytes are not UTF-8.
+    """
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as err:
+        raise PromptverseError(
+            ErrorCode.FRONTMATTER, f"{path.name}: not valid UTF-8 text"
+        ) from err
