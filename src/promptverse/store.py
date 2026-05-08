@@ -1,6 +1,7 @@
 """Reading prompt directories from disk and applying plans to them."""
 
 import re
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 
@@ -118,3 +119,41 @@ def list_prompt_names(prompts_dir: Path) -> list[str]:
         and entry.is_dir()
         and _is_below(entry, prompts_dir)
     )
+
+
+def _entry_kind(entry: Path, directory: Path) -> EntryKind:
+    """Classify a directory entry, treating anything unsafe as stray.
+
+    Only regular files can be the known files or versions. A subdirectory, or a
+    symlink that points outside the prompt directory, is stray, so it is never
+    read or followed.
+
+    Args:
+        entry: The path of the entry.
+        directory: The prompt directory that holds it.
+
+    Returns:
+        The kind from its name, or ``STRAY`` if it is not a safe regular file.
+    """
+    kind = classify_name(entry.name)
+    if kind in (EntryKind.STRAY, EntryKind.TEMP):
+        return kind
+    if entry.is_symlink() and not _is_below(entry, directory):
+        return EntryKind.STRAY
+    return kind if entry.is_file() else EntryKind.STRAY
+
+
+def scan_directory(directory: Path) -> Mapping[EntryKind, tuple[str, ...]]:
+    """Group the entries of a prompt directory by kind.
+
+    Args:
+        directory: The prompt directory.
+
+    Returns:
+        For every kind, the names of the entries of that kind in ascending order.
+        Kinds with no entries map to an empty tuple.
+    """
+    names: dict[EntryKind, list[str]] = {kind: [] for kind in EntryKind}
+    for entry in directory.iterdir():
+        names[_entry_kind(entry, directory)].append(entry.name)
+    return {kind: tuple(sorted(found)) for kind, found in names.items()}
