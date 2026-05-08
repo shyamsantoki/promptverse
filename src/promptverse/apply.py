@@ -5,9 +5,10 @@ import os
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
-from promptverse.store import TEMP_PREFIX
+from promptverse.store import BACKUP_PREFIX, TEMP_PREFIX
 
 TOKEN_BYTES = 6
 
@@ -92,3 +93,42 @@ def _write_temp(path: Path, content: str, journal: _Journal) -> Path:
         handle.flush()
         os.fsync(handle.fileno())
     return temp
+
+
+def _park(path: Path, backup_name: str, journal: _Journal) -> None:
+    """Move an original aside so it can be restored or deleted later.
+
+    Args:
+        path: The file or directory to move.
+        backup_name: The name to give it in the same folder.
+        journal: Where the backup and the way to undo the move are recorded.
+    """
+    backup = path.parent / backup_name
+    journal.rename(path, backup)
+    journal.backups.append(backup)
+    journal.undo.append(partial(journal.rename, backup, path))
+
+
+def _replace_file(path: Path, temp: Path, journal: _Journal) -> None:
+    """Put a written temporary file in place of a file, or where none existed.
+
+    Args:
+        path: The destination.
+        temp: The temporary file holding the new content.
+        journal: The record of this apply.
+    """
+    if path.exists():
+        _park(path, f"{BACKUP_PREFIX}{journal.token()}", journal)
+    journal.rename(temp, path)
+    journal.pending_temps.remove(temp)
+    journal.undo.append(partial(path.unlink))
+
+
+def _remove_file(path: Path, journal: _Journal) -> None:
+    """Delete a file by moving it aside, so the delete can be undone.
+
+    Args:
+        path: The file to delete.
+        journal: The record of this apply.
+    """
+    _park(path, f"{BACKUP_PREFIX}{journal.token()}", journal)
