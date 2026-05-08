@@ -1,14 +1,16 @@
 """Reading prompt directories from disk and applying plans to them."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.frontmatter import parse_document
 from promptverse.ids import is_valid_id
-from promptverse.model import Version
+from promptverse.model import Version, version_from_document
+from promptverse.pointers import parse_tags
 from promptverse.resolve import NAME_PATTERN, validate_name
 
 PROMPT_FILE = "PROMPT.md"
@@ -212,3 +214,50 @@ def _read_text(path: Path) -> str:
         raise PromptverseError(
             ErrorCode.FRONTMATTER, f"{path.name}: not valid UTF-8 text"
         ) from err
+
+
+def _load_versions(
+    directory: Path, file_names: Sequence[str]
+) -> tuple[dict[str, Version], list[PromptverseError]]:
+    """Load every version file, keeping the ones that fail as errors.
+
+    Args:
+        directory: The prompt directory.
+        file_names: The version file names, such as ``20251130T190234Z.md``.
+
+    Returns:
+        The versions that loaded by ID, and the errors of those that did not.
+    """
+    versions: dict[str, Version] = {}
+    errors: list[PromptverseError] = []
+    for file_name in file_names:
+        try:
+            document = parse_document(_read_text(directory / file_name), file_name)
+            version = version_from_document(
+                file_name.removesuffix(VERSION_SUFFIX), document, file_name
+            )
+        except PromptverseError as err:
+            errors.append(err)
+        else:
+            versions[version.id] = version
+    return versions, errors
+
+
+def _load_tags(
+    directory: Path, file_names: Sequence[str]
+) -> tuple[dict[str, str], list[PromptverseError]]:
+    """Load the TAGS file if there is one.
+
+    Args:
+        directory: The prompt directory.
+        file_names: The TAGS entries found, none or one.
+
+    Returns:
+        The tags, and the parse error if the file is malformed.
+    """
+    if not file_names:
+        return {}, []
+    try:
+        return parse_tags(_read_text(directory / file_names[0]), file_names[0]), []
+    except PromptverseError as err:
+        return {}, [err]
