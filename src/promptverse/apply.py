@@ -132,3 +132,30 @@ def _remove_file(path: Path, journal: _Journal) -> None:
         journal: The record of this apply.
     """
     _park(path, f"{BACKUP_PREFIX}{journal.token()}", journal)
+
+
+def _rename_dir(source: Path, target: Path, journal: _Journal) -> None:
+    """Rename a directory, refusing to replace an existing one.
+
+    Args:
+        source: The directory to rename.
+        target: Its new path, which must not exist.
+        journal: The record of this apply.
+
+    Raises:
+        FileExistsError: If the target already exists.
+    """
+    if target.exists():
+        raise FileExistsError(f"{target} already exists")
+    journal.rename(source, target)
+    journal.undo.append(partial(journal.rename, target, source))
+
+
+def _remove_dir(path: Path, journal: _Journal) -> None:
+    """Delete a directory by moving it aside, so the delete can be undone.
+
+    Args:
+        path: The directory to delete.
+        journal: The record of this apply.
+    """
+    _park(path, f"{BACKUP_PREFIX}{path.name}-{journal.token()}", journal)
