@@ -334,3 +334,70 @@ def test_read_prompt_rejects_an_unsafe_name_before_touching_disk(
         read_prompt(tmp_path, name)
 
     assert caught.value.code is ErrorCode.BAD_NAME
+
+
+def test_a_broken_version_file_is_recorded_and_the_others_still_load(
+    tmp_path: Path,
+) -> None:
+    """Front matter without the required fields becomes an error, not a crash."""
+    write_prompt(
+        tmp_path,
+        **{
+            f"{ROOT_ID}__md": ROOT_TEXT,
+            f"{CHILD_ID}__md": "---\ntype: fix\n---\n\nbody\n",
+        },
+    )
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert list(state.versions) == [ROOT_ID]
+    assert [error.message for error in state.errors] == [
+        f"{CHILD_ID}.md: missing required fields: message, parent"
+    ]
+
+
+def test_a_version_file_that_is_not_utf8_is_recorded(tmp_path: Path) -> None:
+    """Bytes that are not UTF-8 give an error that names the file."""
+    directory = write_prompt(tmp_path, **{f"{ROOT_ID}__md": ROOT_TEXT})
+    (directory / f"{CHILD_ID}.md").write_bytes(b"---\n\xff\xfe\n---\n")
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert [error.message for error in state.errors] == [
+        f"{CHILD_ID}.md: not valid UTF-8 text"
+    ]
+
+
+def test_a_malformed_tags_file_is_recorded_and_gives_no_tags(tmp_path: Path) -> None:
+    """A bad TAGS line is an error, and no partial tags are used."""
+    write_prompt(
+        tmp_path, **{f"{ROOT_ID}__md": ROOT_TEXT, "TAGS": f"prod {ROOT_ID}\noops\n"}
+    )
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert dict(state.tags) == {}
+    assert [error.code for error in state.errors] == [ErrorCode.TAGS_FORMAT]
+
+
+def test_read_prompt_reports_bad_ids_stale_files_and_stray_files(
+    tmp_path: Path,
+) -> None:
+    """Entries that are not part of the prompt are listed, not read."""
+    write_prompt(
+        tmp_path,
+        **{
+            f"{ROOT_ID}__md": ROOT_TEXT,
+            "20251139T190234Z__md": "x",
+            ".promptverse-tmp-ab12": "x",
+            ".promptverse-bak-cd34": "x",
+            "notes__txt": "x",
+        },
+    )
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert state.bad_version_files == ("20251139T190234Z.md",)
+    assert state.stale_files == (".promptverse-bak-cd34", ".promptverse-tmp-ab12")
+    assert state.stray_files == ("notes.txt",)
+    assert list(state.versions) == [ROOT_ID]
