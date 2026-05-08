@@ -7,7 +7,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
+from typing import assert_never
 
+from promptverse.plan import (
+    DeleteDir,
+    DeleteFile,
+    Operation,
+    RenameDir,
+    WriteFile,
+)
 from promptverse.store import BACKUP_PREFIX, TEMP_PREFIX
 
 TOKEN_BYTES = 6
@@ -159,3 +167,41 @@ def _remove_dir(path: Path, journal: _Journal) -> None:
         journal: The record of this apply.
     """
     _park(path, f"{BACKUP_PREFIX}{path.name}-{journal.token()}", journal)
+
+
+def _stage(operation: Operation, journal: _Journal) -> Path | None:
+    """Do the part of an operation that does not touch any original.
+
+    Args:
+        operation: The operation to prepare.
+        journal: The record of this apply.
+
+    Returns:
+        The temporary file for a write, else None.
+    """
+    if isinstance(operation, WriteFile):
+        return _write_temp(operation.path, operation.content, journal)
+    return None
+
+
+def _execute(operation: Operation, temp: Path | None, journal: _Journal) -> None:
+    """Carry out one prepared operation.
+
+    Args:
+        operation: The operation to run.
+        temp: The temporary file made by ``_stage`` for a write, else None.
+        journal: The record of this apply.
+    """
+    match operation:
+        case WriteFile():
+            if temp is None:
+                raise ValueError("a write needs its staged temporary file")
+            _replace_file(operation.path, temp, journal)
+        case DeleteFile():
+            _remove_file(operation.path, journal)
+        case RenameDir():
+            _rename_dir(operation.source, operation.target, journal)
+        case DeleteDir():
+            _remove_dir(operation.path, journal)
+        case _:
+            assert_never(operation)
