@@ -10,7 +10,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
 from promptverse.ids import is_valid_id
 from promptverse.model import Version, version_from_document
-from promptverse.pointers import parse_tags
+from promptverse.pointers import parse_active, parse_tags
 from promptverse.resolve import NAME_PATTERN, validate_name
 
 PROMPT_FILE = "PROMPT.md"
@@ -261,3 +261,63 @@ def _load_tags(
         return parse_tags(_read_text(directory / file_names[0]), file_names[0]), []
     except PromptverseError as err:
         return {}, [err]
+
+
+def _not_found(prompts_dir: Path, name: str) -> PromptverseError:
+    """Build the error for a prompt that has no directory.
+
+    Args:
+        prompts_dir: The prompts directory.
+        name: The prompt name that was asked for.
+
+    Returns:
+        An ``E_PROMPT_NOT_FOUND`` error that lists the prompts that do exist.
+    """
+    existing = list_prompt_names(prompts_dir)
+    hint = (
+        f"existing prompts: {', '.join(existing)}"
+        if existing
+        else "no prompts yet, run: prompt add --name NAME"
+    )
+    return PromptverseError(
+        ErrorCode.PROMPT_NOT_FOUND, f"no prompt named '{name}'", [hint]
+    )
+
+
+def read_prompt(prompts_dir: Path, name: str) -> PromptState:
+    """Read one prompt directory.
+
+    Args:
+        prompts_dir: The prompts directory.
+        name: The prompt name.
+
+    Returns:
+        The state of the prompt, including any load problems.
+
+    Raises:
+        PromptverseError: With ``E_BAD_NAME`` or ``E_PATH_ESCAPE`` for an unsafe
+            name, ``E_PROMPT_NOT_FOUND`` if there is no such directory, or
+            ``E_FRONTMATTER`` if PROMPT.md, VERSION or TAGS is not UTF-8.
+    """
+    path = prompt_path(prompts_dir, name)
+    if not path.is_dir():
+        raise _not_found(prompts_dir, name)
+    scan = scan_directory(path)
+    versions, errors = _load_versions(path, scan[EntryKind.VERSION])
+    tags, tag_errors = _load_tags(path, scan[EntryKind.TAGS])
+    active_files = scan[EntryKind.ACTIVE]
+    prompt_files = scan[EntryKind.PROMPT_MD]
+    return PromptState(
+        name=name,
+        path=path,
+        versions=versions,
+        active=parse_active(_read_text(path / active_files[0]))
+        if active_files
+        else None,
+        tags=tags,
+        prompt_md=_read_text(path / prompt_files[0]) if prompt_files else None,
+        errors=tuple(errors + tag_errors),
+        bad_version_files=scan[EntryKind.BAD_VERSION_ID],
+        stale_files=scan[EntryKind.TEMP],
+        stray_files=scan[EntryKind.STRAY],
+    )
