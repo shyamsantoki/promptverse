@@ -221,3 +221,35 @@ def test_apply_plan_says_where_the_originals_are_when_restoring_also_fails(
     assert caught.value.hints[0].startswith("restoring failed: ")
     assert caught.value.hints[1] == "files named .promptverse-bak-* hold the originals"
     assert (tmp_path / ".promptverse-bak-0002").read_text() == "old\n"
+
+
+def test_apply_plan_refuses_to_rename_onto_an_existing_directory(
+    tmp_path: Path,
+) -> None:
+    """A rename never replaces a directory, and the failure is rolled back."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    before = snapshot(tmp_path)
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(
+            Plan(operations=(RenameDir(tmp_path / "a", tmp_path / "b"),)), tmp_path
+        )
+
+    assert caught.value.code is ErrorCode.WRITE_FAILED
+    assert snapshot(tmp_path) == before
+
+
+def test_apply_plan_refuses_a_plan_that_leaves_the_prompts_directory(
+    tmp_path: Path,
+) -> None:
+    """Nothing is written when a path escapes."""
+    prompts = tmp_path / "prompts"
+    prompts.mkdir()
+    plan = Plan(operations=(WriteFile(tmp_path / "outside.md", "x", is_new=True),))
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(plan, prompts)
+
+    assert caught.value.code is ErrorCode.PATH_ESCAPE
+    assert not (tmp_path / "outside.md").exists()
