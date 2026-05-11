@@ -1,10 +1,12 @@
 """Tests for applying plans to the filesystem."""
 
+import logging
 from collections.abc import Collection
 from pathlib import Path
 
 import pytest
 
+from promptverse import apply as apply_module
 from promptverse.apply import apply_plan, default_rename
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import DeleteDir, DeleteFile, Plan, RenameDir, WriteFile
@@ -253,3 +255,63 @@ def test_apply_plan_refuses_a_plan_that_leaves_the_prompts_directory(
 
     assert caught.value.code is ErrorCode.PATH_ESCAPE
     assert not (tmp_path / "outside.md").exists()
+
+
+def new_prompt_plan(prompts: Path) -> Plan:
+    """Build the plan add will use: files in a temp directory, then a rename."""
+    staging = prompts / ".promptverse-tmp-new"
+    return Plan(
+        operations=(
+            WriteFile(staging / "PROMPT.md", "notes\n", is_new=True),
+            WriteFile(staging / "VERSION", "", is_new=True),
+            RenameDir(staging, prompts / "onboarding"),
+        )
+    )
+
+
+def test_apply_plan_builds_a_new_prompt_in_a_temp_directory_then_renames_it(
+    tmp_path: Path,
+) -> None:
+    """The final directory appears whole, and the staging directory is gone."""
+    apply_plan(new_prompt_plan(tmp_path), tmp_path, token=CountingToken())
+
+    assert snapshot(tmp_path) == {
+        "onboarding": None,
+        "onboarding/PROMPT.md": b"notes\n",
+        "onboarding/VERSION": b"",
+    }
+
+
+def test_apply_plan_removes_the_staging_directory_when_the_final_rename_fails(
+    tmp_path: Path,
+) -> None:
+    """A failed add leaves no half-built prompt behind."""
+    with pytest.raises(PromptverseError):
+        apply_plan(
+            new_prompt_plan(tmp_path),
+            tmp_path,
+            rename=FailingRename({3}, OSError("boom")),
+            token=CountingToken(),
+        )
+
+    assert snapshot(tmp_path) == {}
+
+
+def test_apply_plan_only_warns_when_a_backup_cannot_be_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The changes are complete, so a stuck backup is a warning and not an error."""
+    (tmp_path / "VERSION").write_text("old\n")
+
+    def refuse(backup: Path) -> None:
+        """Stand in for the backup cleanup and fail."""
+        raise OSError("stuck")
+
+    monkeypatch.setattr(apply_module, "_discard", refuse)
+    plan = Plan(operations=(WriteFile(tmp_path / "VERSION", "new\n", is_new=False),))
+
+    with caplog.at_level(logging.WARNING):
+        apply_plan(plan, tmp_path, token=CountingToken())
+
+    assert (tmp_path / "VERSION").read_text() == "new\n"
+    assert "could not remove backup" in caplog.text
