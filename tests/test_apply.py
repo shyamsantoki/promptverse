@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from promptverse.apply import apply_plan
-from promptverse.plan import Plan, WriteFile
+from promptverse.plan import DeleteDir, DeleteFile, Plan, RenameDir, WriteFile
 
 
 class CountingToken:
@@ -64,3 +64,49 @@ def test_apply_plan_replaces_a_file_and_leaves_no_backup(tmp_path: Path) -> None
     )
 
     assert snapshot(tmp_path) == {"VERSION": b"new\n"}
+
+
+def test_apply_plan_writes_utf8_and_does_not_translate_newlines(tmp_path: Path) -> None:
+    """Text goes to disk as UTF-8, with the newlines it was given."""
+    operation = WriteFile(tmp_path / "x.md", "café\nline\n", is_new=True)
+
+    apply_plan(Plan(operations=(operation,)), tmp_path)
+
+    assert (tmp_path / "x.md").read_bytes() == "café\nline\n".encode()
+
+
+def build_tree(root: Path) -> None:
+    """Create the files and directories the mixed plan works on."""
+    (root / "a.md").write_text("old a")
+    (root / "b.md").write_text("old b")
+    (root / "d").mkdir()
+    (root / "d" / "inner.md").write_text("inner")
+    (root / "f").mkdir()
+    (root / "f" / "gone.md").write_text("gone")
+
+
+def mixed_plan(root: Path) -> Plan:
+    """Build a plan that replaces, deletes, creates and renames, using six renames."""
+    return Plan(
+        operations=(
+            WriteFile(root / "a.md", "new a", is_new=False),
+            DeleteFile(root / "b.md"),
+            WriteFile(root / "c.md", "new c", is_new=True),
+            RenameDir(root / "d", root / "e"),
+            DeleteDir(root / "f"),
+        )
+    )
+
+
+def test_apply_plan_runs_a_mixed_plan_to_the_end(tmp_path: Path) -> None:
+    """Replace, delete, create, rename and delete directory all take effect."""
+    build_tree(tmp_path)
+
+    apply_plan(mixed_plan(tmp_path), tmp_path, token=CountingToken())
+
+    assert snapshot(tmp_path) == {
+        "a.md": b"new a",
+        "c.md": b"new c",
+        "e": None,
+        "e/inner.md": b"inner",
+    }
