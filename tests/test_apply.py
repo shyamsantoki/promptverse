@@ -1,8 +1,12 @@
 """Tests for applying plans to the filesystem."""
 
+from collections.abc import Collection
 from pathlib import Path
 
-from promptverse.apply import apply_plan
+import pytest
+
+from promptverse.apply import apply_plan, default_rename
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import DeleteDir, DeleteFile, Plan, RenameDir, WriteFile
 
 
@@ -110,3 +114,69 @@ def test_apply_plan_runs_a_mixed_plan_to_the_end(tmp_path: Path) -> None:
         "e": None,
         "e/inner.md": b"inner",
     }
+
+
+class FailingRename:
+    """A rename function that fails on chosen calls and works on all others."""
+
+    def __init__(self, fail_at: Collection[int], error: BaseException) -> None:
+        """Remember which calls fail and with what.
+
+        Args:
+            fail_at: The 1-based call numbers that fail.
+            error: What to raise on those calls.
+        """
+        self.fail_at = set(fail_at)
+        self.error = error
+        self.calls = 0
+
+    def __call__(self, source: Path, target: Path) -> None:
+        """Count the call, then fail or move the path.
+
+        Args:
+            source: What to move.
+            target: Where to move it.
+        """
+        self.calls += 1
+        if self.calls in self.fail_at:
+            raise self.error
+        default_rename(source, target)
+
+
+@pytest.mark.parametrize("fail_at", [1, 2, 3, 4, 5, 6])
+def test_apply_plan_restores_everything_when_any_single_rename_fails(
+    tmp_path: Path, fail_at: int
+) -> None:
+    """Failing at any step leaves the tree as it was, with no temp or backup files."""
+    build_tree(tmp_path)
+    before = snapshot(tmp_path)
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(
+            mixed_plan(tmp_path),
+            tmp_path,
+            rename=FailingRename({fail_at}, OSError("boom")),
+            token=CountingToken(),
+        )
+
+    assert caught.value.code is ErrorCode.WRITE_FAILED
+    assert caught.value.message == "could not apply the changes: boom"
+    assert caught.value.hints == ("nothing was changed",)
+    assert snapshot(tmp_path) == before
+    assert leftovers(tmp_path) == []
+
+
+def test_apply_plan_restores_everything_on_an_interrupt(tmp_path: Path) -> None:
+    """Ctrl-C part way through rolls back and is not swallowed."""
+    build_tree(tmp_path)
+    before = snapshot(tmp_path)
+
+    with pytest.raises(KeyboardInterrupt):
+        apply_plan(
+            mixed_plan(tmp_path),
+            tmp_path,
+            rename=FailingRename({4}, KeyboardInterrupt()),
+            token=CountingToken(),
+        )
+
+    assert snapshot(tmp_path) == before
