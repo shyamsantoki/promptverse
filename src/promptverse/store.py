@@ -166,6 +166,19 @@ def scan_directory(directory: Path) -> Mapping[EntryKind, tuple[str, ...]]:
 
 
 @dataclass(frozen=True)
+class LoadProblem:
+    """A file in a prompt directory that could not be loaded.
+
+    Attributes:
+        file: The file name inside the prompt directory.
+        error: Why it failed.
+    """
+
+    file: str
+    error: PromptverseError
+
+
+@dataclass(frozen=True)
 class PromptState:
     """Everything read from one prompt directory.
 
@@ -180,7 +193,7 @@ class PromptState:
         active: The text of the VERSION file, or None if blank or missing.
         tags: Tag names mapped to version IDs.
         prompt_md: The text of PROMPT.md, or None if the file is missing.
-        errors: The load errors, such as a version file with broken front matter.
+        errors: The files that failed to load, such as a broken version file.
         bad_version_files: Names shaped like a version file with an impossible date.
         stale_files: Leftover temporary and backup entries.
         stray_files: Entries the tool does not recognize.
@@ -192,7 +205,7 @@ class PromptState:
     active: str | None
     tags: Mapping[str, str]
     prompt_md: str | None
-    errors: tuple[PromptverseError, ...] = ()
+    errors: tuple[LoadProblem, ...] = ()
     bad_version_files: tuple[str, ...] = ()
     stale_files: tuple[str, ...] = ()
     stray_files: tuple[str, ...] = ()
@@ -205,7 +218,7 @@ class PromptState:
                 file named like a version whose date is impossible.
         """
         if self.errors:
-            raise self.errors[0]
+            raise self.errors[0].error
         if self.bad_version_files:
             raise PromptverseError(
                 ErrorCode.BAD_VERSION_ID,
@@ -237,7 +250,7 @@ def _read_text(path: Path) -> str:
 
 def _load_versions(
     directory: Path, file_names: Sequence[str]
-) -> tuple[dict[str, Version], list[PromptverseError]]:
+) -> tuple[dict[str, Version], list[LoadProblem]]:
     """Load every version file, keeping the ones that fail as errors.
 
     Args:
@@ -248,7 +261,7 @@ def _load_versions(
         The versions that loaded by ID, and the errors of those that did not.
     """
     versions: dict[str, Version] = {}
-    errors: list[PromptverseError] = []
+    errors: list[LoadProblem] = []
     for file_name in file_names:
         try:
             document = parse_document(_read_text(directory / file_name), file_name)
@@ -256,7 +269,7 @@ def _load_versions(
                 file_name.removesuffix(VERSION_SUFFIX), document, file_name
             )
         except PromptverseError as err:
-            errors.append(err)
+            errors.append(LoadProblem(file_name, err))
         else:
             versions[version.id] = version
     return versions, errors
@@ -264,7 +277,7 @@ def _load_versions(
 
 def _load_tags(
     directory: Path, file_names: Sequence[str]
-) -> tuple[dict[str, str], list[PromptverseError]]:
+) -> tuple[dict[str, str], list[LoadProblem]]:
     """Load the TAGS file if there is one.
 
     Args:
@@ -279,7 +292,7 @@ def _load_tags(
     try:
         return parse_tags(_read_text(directory / file_names[0]), file_names[0]), []
     except PromptverseError as err:
-        return {}, [err]
+        return {}, [LoadProblem(file_names[0], err)]
 
 
 def _not_found(prompts_dir: Path, name: str) -> PromptverseError:

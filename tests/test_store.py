@@ -351,9 +351,10 @@ def test_a_broken_version_file_is_recorded_and_the_others_still_load(
     state = read_prompt(tmp_path, "onboarding")
 
     assert list(state.versions) == [ROOT_ID]
-    assert [error.message for error in state.errors] == [
+    assert [problem.error.message for problem in state.errors] == [
         f"{CHILD_ID}.md: missing required fields: message, parent"
     ]
+    assert [problem.file for problem in state.errors] == [f"{CHILD_ID}.md"]
 
 
 def test_a_version_file_that_is_not_utf8_is_recorded(tmp_path: Path) -> None:
@@ -363,7 +364,7 @@ def test_a_version_file_that_is_not_utf8_is_recorded(tmp_path: Path) -> None:
 
     state = read_prompt(tmp_path, "onboarding")
 
-    assert [error.message for error in state.errors] == [
+    assert [problem.error.message for problem in state.errors] == [
         f"{CHILD_ID}.md: not valid UTF-8 text"
     ]
 
@@ -377,7 +378,7 @@ def test_a_malformed_tags_file_is_recorded_and_gives_no_tags(tmp_path: Path) -> 
     state = read_prompt(tmp_path, "onboarding")
 
     assert dict(state.tags) == {}
-    assert [error.code for error in state.errors] == [ErrorCode.TAGS_FORMAT]
+    assert [problem.error.code for problem in state.errors] == [ErrorCode.TAGS_FORMAT]
 
 
 def test_read_prompt_reports_bad_ids_stale_files_and_stray_files(
