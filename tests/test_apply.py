@@ -180,3 +180,44 @@ def test_apply_plan_restores_everything_on_an_interrupt(tmp_path: Path) -> None:
         )
 
     assert snapshot(tmp_path) == before
+
+
+def test_apply_plan_touches_no_original_when_a_temp_file_cannot_be_written(
+    tmp_path: Path,
+) -> None:
+    """Writing a temp file under a regular file fails during staging."""
+    (tmp_path / "blocker").write_text("not a directory")
+    (tmp_path / "keep.md").write_text("keep")
+    before = snapshot(tmp_path)
+    plan = Plan(
+        operations=(
+            WriteFile(tmp_path / "keep.md", "changed", is_new=False),
+            WriteFile(tmp_path / "blocker" / "x.md", "x", is_new=True),
+        )
+    )
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(plan, tmp_path, token=CountingToken())
+
+    assert caught.value.code is ErrorCode.WRITE_FAILED
+    assert snapshot(tmp_path) == before
+
+
+def test_apply_plan_says_where_the_originals_are_when_restoring_also_fails(
+    tmp_path: Path,
+) -> None:
+    """If the undo fails too, the error points at the backup with the original."""
+    (tmp_path / "VERSION").write_text("old\n")
+    plan = Plan(operations=(WriteFile(tmp_path / "VERSION", "new\n", is_new=False),))
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(
+            plan,
+            tmp_path,
+            rename=FailingRename({2, 3}, OSError("boom")),
+            token=CountingToken(),
+        )
+
+    assert caught.value.hints[0].startswith("restoring failed: ")
+    assert caught.value.hints[1] == "files named .promptverse-bak-* hold the originals"
+    assert (tmp_path / ".promptverse-bak-0002").read_text() == "old\n"
