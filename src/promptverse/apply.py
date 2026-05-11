@@ -3,12 +3,14 @@
 import logging
 import os
 import secrets
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from typing import assert_never
 
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import (
     DeleteDir,
     DeleteFile,
@@ -205,3 +207,79 @@ def _execute(operation: Operation, temp: Path | None, journal: _Journal) -> None
             _remove_dir(operation.path, journal)
         case _:
             assert_never(operation)
+
+
+def _rollback(journal: _Journal) -> list[str]:
+    """Undo everything done so far and remove leftovers.
+
+    Every step is tried even if an earlier one fails, so as much as possible is
+    restored.
+
+    Args:
+        journal: The record of this apply.
+
+    Returns:
+        A description of each step that failed, empty if all went well.
+    """
+    failures: list[str] = []
+    steps = [*reversed(journal.undo)]
+    steps.extend(
+        partial(temp.unlink, missing_ok=True) for temp in journal.pending_temps
+    )
+    steps.extend(path.rmdir for path in reversed(journal.created_dirs))
+    for step in steps:
+        try:
+            step()
+        except OSError as err:
+            failures.append(str(err))
+    return failures
+
+
+def _discard(backup: Path) -> None:
+    """Delete a backup file or directory.
+
+    Args:
+        backup: The backup to remove.
+    """
+    if backup.is_dir():
+        shutil.rmtree(backup)
+    else:
+        backup.unlink()
+
+
+def _finish(journal: _Journal) -> None:
+    """Delete the backups once every change has been made.
+
+    A backup that cannot be deleted is reported but is not an error, because the
+    changes themselves are complete.
+
+    Args:
+        journal: The record of this apply.
+    """
+    for backup in journal.backups:
+        try:
+            _discard(backup)
+        except OSError as err:
+            logger.warning("could not remove backup %s: %s", backup, err)
+
+
+def _write_failed(cause: OSError, failures: list[str]) -> PromptverseError:
+    """Build the error for an apply that was rolled back.
+
+    Args:
+        cause: The error that stopped the apply.
+        failures: What could not be restored, empty if everything was.
+
+    Returns:
+        An ``E_WRITE_FAILED`` error ready to be raised.
+    """
+    if not failures:
+        hints = ["nothing was changed"]
+    else:
+        hints = [
+            f"restoring failed: {'; '.join(failures)}",
+            f"files named {BACKUP_PREFIX}* hold the originals",
+        ]
+    return PromptverseError(
+        ErrorCode.WRITE_FAILED, f"could not apply the changes: {cause}", hints
+    )
