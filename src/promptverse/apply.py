@@ -15,8 +15,10 @@ from promptverse.plan import (
     DeleteDir,
     DeleteFile,
     Operation,
+    Plan,
     RenameDir,
     WriteFile,
+    check_inside,
 )
 from promptverse.store import BACKUP_PREFIX, TEMP_PREFIX
 
@@ -283,3 +285,41 @@ def _write_failed(cause: OSError, failures: list[str]) -> PromptverseError:
     return PromptverseError(
         ErrorCode.WRITE_FAILED, f"could not apply the changes: {cause}", hints
     )
+
+
+def apply_plan(
+    plan: Plan,
+    prompts_dir: Path,
+    rename: Renamer = default_rename,
+    token: TokenSource = default_token,
+) -> None:
+    """Run a plan so that either every change is made or none is.
+
+    New content is written to temporary files first, then originals are moved
+    aside and the new files moved in. If anything fails, the steps are undone in
+    reverse and ``E_WRITE_FAILED`` is raised. Backups are deleted only at the end.
+    A kill between steps can leave ``.promptverse-*`` files, which ``validate``
+    reports.
+
+    Args:
+        plan: The plan to run.
+        prompts_dir: The prompts directory. Nothing outside it may be touched.
+        rename: Moves files and directories. Tests pass one that fails on demand.
+        token: Makes random name suffixes. Tests pass a fixed one.
+
+    Raises:
+        PromptverseError: With ``E_PATH_ESCAPE`` if the plan leaves the prompts
+            directory, or ``E_WRITE_FAILED`` if the changes were rolled back.
+    """
+    check_inside(plan, prompts_dir)
+    journal = _Journal(rename=rename, token=token)
+    try:
+        staged = [_stage(operation, journal) for operation in plan.operations]
+        for operation, temp in zip(plan.operations, staged, strict=True):
+            _execute(operation, temp, journal)
+    except OSError as err:
+        raise _write_failed(err, _rollback(journal)) from err
+    except BaseException:
+        _rollback(journal)
+        raise
+    _finish(journal)
