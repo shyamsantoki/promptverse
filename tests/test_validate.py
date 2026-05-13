@@ -6,12 +6,14 @@ from pathlib import Path
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
+from promptverse.hashing import compute_hash
 from promptverse.model import Version
 from promptverse.store import LoadProblem, PromptState
 from promptverse.validate import (
     Problem,
     Severity,
     check_files,
+    check_tree,
     format_problem,
     has_failures,
     problem_to_json,
@@ -186,3 +188,87 @@ def test_check_files_reports_names_that_look_like_ids_stale_files_and_stray_file
         "onboarding/.promptverse-bak-0001",
         "onboarding/notes.txt",
     ]
+
+
+FIRST = "20251130T190234Z"
+SECOND = "20251201T101500Z"
+THIRD = "20251202T140000Z"
+SEALED_AT = "20251204T163000Z"
+
+
+def make_version(
+    version_id: str,
+    parent: str | None,
+    *,
+    body: str = "text\n",
+    config: Mapping[str, object] | None = None,
+    sealed: bool = False,
+    extra: Mapping[str, object] | None = None,
+) -> Version:
+    """Build a version, sealed with a correct hash when asked."""
+    return Version(
+        id=version_id,
+        type="initial" if parent is None else "fix",
+        message="a change",
+        parent=parent,
+        body=body,
+        config=config,
+        sha256=compute_hash(body, config) if sealed else None,
+        sealed_at=SEALED_AT if sealed else None,
+        extra=extra or {},
+    )
+
+
+def test_check_tree_is_empty_for_a_proper_tree() -> None:
+    """One root, real parents and no cycle is fine, even with a fork."""
+    state = make_state(
+        make_version(FIRST, None),
+        make_version(SECOND, FIRST),
+        make_version(THIRD, FIRST),
+    )
+
+    assert check_tree(state) == []
+
+
+def test_check_tree_reports_a_prompt_with_no_versions() -> None:
+    """An empty directory has no root."""
+    problems = check_tree(make_state())
+
+    assert [(p.code, p.path) for p in problems] == [
+        (ErrorCode.ROOT_COUNT, "onboarding")
+    ]
+    assert problems[0].message == "no root version, expected exactly one"
+
+
+def test_check_tree_lists_every_root_when_there_are_several() -> None:
+    """Two roots are an error that names both."""
+    problems = check_tree(
+        make_state(make_version(SECOND, None), make_version(FIRST, None))
+    )
+
+    assert problems[0].message == f"2 roots: {FIRST}, {SECOND}, expected exactly one"
+
+
+def test_check_tree_reports_a_parent_that_does_not_exist() -> None:
+    """A version whose parent is missing is flagged on its own file."""
+    state = make_state(make_version(FIRST, None), make_version(THIRD, SECOND))
+
+    assert check_tree(state) == [
+        Problem(
+            "onboarding",
+            ErrorCode.PARENT_MISSING,
+            Severity.ERROR,
+            f"onboarding/{THIRD}.md",
+            f"parent {SECOND} does not exist",
+        )
+    ]
+
+
+def test_check_tree_reports_a_cycle_and_the_versions_in_it() -> None:
+    """Two versions that name each other as parent form a cycle, and no root remains."""
+    state = make_state(make_version(FIRST, SECOND), make_version(SECOND, FIRST))
+
+    problems = check_tree(state)
+
+    assert codes(problems) == ["E_ROOT_COUNT", "E_CYCLE"]
+    assert problems[1].message == f"parent links form a cycle: {FIRST}, {SECOND}"
