@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from promptverse.errors import ErrorCode, WarningCode
+from promptverse.graph import build_graph, find_cycle, roots
 from promptverse.store import PromptState
 
 
@@ -166,4 +167,52 @@ def check_files(state: PromptState) -> list[Problem]:
         )
         for name in state.stray_files
     )
+    return problems
+
+
+def check_tree(state: PromptState) -> list[Problem]:
+    """Check that the versions form one tree: one root, real parents, no cycles.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        Root count problems, then missing parents in ID order, then a cycle.
+    """
+    graph = build_graph(state.versions.values())
+    root_ids = roots(graph)
+    problems: list[Problem] = []
+    if len(root_ids) != 1:
+        found = (
+            "no root version"
+            if not root_ids
+            else f"{len(root_ids)} roots: {', '.join(root_ids)}"
+        )
+        problems.append(
+            _problem(
+                state.name,
+                ErrorCode.ROOT_COUNT,
+                Severity.ERROR,
+                None,
+                f"{found}, expected exactly one",
+            )
+        )
+    for version_id in sorted(state.versions):
+        parent = state.versions[version_id].parent
+        if parent is not None and parent not in state.versions:
+            problems.append(
+                _problem(
+                    state.name,
+                    ErrorCode.PARENT_MISSING,
+                    Severity.ERROR,
+                    f"{version_id}.md",
+                    f"parent {parent} does not exist",
+                )
+            )
+    cycle = find_cycle(graph)
+    if cycle is not None:
+        message = f"parent links form a cycle: {', '.join(cycle)}"
+        problems.append(
+            _problem(state.name, ErrorCode.CYCLE, Severity.ERROR, None, message)
+        )
     return problems
