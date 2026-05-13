@@ -216,3 +216,45 @@ def check_tree(state: PromptState) -> list[Problem]:
             _problem(state.name, ErrorCode.CYCLE, Severity.ERROR, None, message)
         )
     return problems
+
+
+def check_active(state: PromptState) -> list[Problem]:
+    """Check the VERSION pointer.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        A warning if nothing is active, an error if the pointer names a version
+        that does not exist, or an error if the active version is a draft.
+    """
+    if state.active is None:
+        return [
+            _problem(
+                state.name,
+                WarningCode.NO_ACTIVE,
+                Severity.WARNING,
+                "VERSION",
+                "no version is active, run: prompt upgrade",
+            )
+        ]
+    active = state.versions.get(state.active)
+    if active is None:
+        message = f"it names {state.active}, which does not exist"
+        return [
+            _problem(
+                state.name, ErrorCode.ACTIVE_MISSING, Severity.ERROR, "VERSION", message
+            )
+        ]
+    if not active.is_sealed:
+        message = f"the active version {active.id} is a draft"
+        return [
+            _problem(
+                state.name,
+                ErrorCode.ACTIVE_UNSEALED,
+                Severity.ERROR,
+                "VERSION",
+                message,
+            )
+        ]
+    return []
