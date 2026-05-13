@@ -3,7 +3,7 @@
 import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.promptdoc import parse_prompt_info
+from promptverse.promptdoc import PromptInput, parse_prompt_info
 
 SOURCE = "PROMPT.md"
 
@@ -78,3 +78,51 @@ def test_parse_prompt_info_passes_front_matter_errors_through() -> None:
         parse_prompt_info("name: x\n", SOURCE)
 
     assert caught.value.code is ErrorCode.FRONTMATTER
+
+
+def test_parse_prompt_info_reads_inputs_with_and_without_descriptions() -> None:
+    """Each input has a name, and a description when one is given."""
+    text = prompt_md(
+        "inputs:\n  - name: question\n    description: The next question\n"
+        "  - name: tone\n"
+    )
+
+    assert parse_prompt_info(text, SOURCE).inputs == (
+        PromptInput("question", "The next question"),
+        PromptInput("tone", None),
+    )
+
+
+def test_parse_prompt_info_has_no_inputs_when_the_field_is_missing_or_empty() -> None:
+    """Absent, empty and bare ``inputs:`` all mean none declared."""
+    texts = [prompt_md(""), prompt_md("inputs: []\n"), prompt_md("inputs:\n")]
+
+    assert [parse_prompt_info(text, SOURCE).inputs for text in texts] == [(), (), ()]
+
+
+@pytest.mark.parametrize(
+    ("front_matter", "problem"),
+    [
+        ("inputs: question\n", "field 'inputs' must be a list"),
+        ("inputs:\n  - question\n", "field 'inputs[0]' must be a mapping with a name"),
+        (
+            "inputs:\n  - description: x\n",
+            "field 'inputs[0].name' must be non-empty text",
+        ),
+        ("inputs:\n  - name: ''\n", "field 'inputs[0].name' must be non-empty text"),
+        ("inputs:\n  - name: 3\n", "field 'inputs[0].name' must be non-empty text"),
+        (
+            "inputs:\n  - name: a\n  - name: b\n    description: [x]\n",
+            "field 'inputs[1].description' must be text",
+        ),
+    ],
+)
+def test_parse_prompt_info_rejects_bad_inputs_and_names_the_entry(
+    front_matter: str, problem: str
+) -> None:
+    """A wrong shape is E_FIELD, with the index of the offending entry."""
+    with pytest.raises(PromptverseError) as caught:
+        parse_prompt_info(prompt_md(front_matter), SOURCE)
+
+    assert caught.value.code is ErrorCode.FIELD
+    assert caught.value.message == f"{SOURCE}: {problem}"
