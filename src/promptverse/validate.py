@@ -56,3 +56,37 @@ def has_failures(problems: Iterable[Problem], strict: bool) -> bool:
         True if there is an error, or a warning when ``strict`` is set.
     """
     return any(strict or problem.severity is Severity.ERROR for problem in problems)
+
+
+def problem_to_json(problem: Problem) -> dict[str, str | None]:
+    """Turn a problem into the mapping used by ``--json``.
+
+    Args:
+        problem: The problem to convert.
+
+    Returns:
+        The keys ``prompt``, ``code``, ``severity``, ``path`` and ``message``.
+    """
+    return {
+        "prompt": problem.prompt,
+        "code": problem.code.value,
+        "severity": problem.severity.value,
+        "path": problem.path,
+        "message": problem.message,
+    }
+
+
+def report_to_json(problems: list[Problem], strict: bool) -> dict[str, object]:
+    """Build the whole ``--json`` report.
+
+    Args:
+        problems: Everything that was found.
+        strict: Whether warnings count as failures.
+
+    Returns:
+        ``ok`` is true when the command exits 0, and ``problems`` lists each one.
+    """
+    return {
+        "ok": not has_failures(problems, strict),
+        "problems": [problem_to_json(problem) for problem in problems],
+    }
