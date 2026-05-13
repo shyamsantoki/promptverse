@@ -64,6 +64,25 @@ class ErrorCode(StrEnum):
     PATH_ESCAPE = "E_PATH_ESCAPE"
 
 
+class WarningCode(StrEnum):
+    """Stable identifiers for the warnings ``validate`` can report.
+
+    A warning does not fail a command. ``validate --strict`` treats it as an error.
+    """
+
+    NO_ACTIVE = "W_NO_ACTIVE"
+    UNEDITED_COPY = "W_UNEDITED_COPY"
+    ID_ORDER = "W_ID_ORDER"
+    UNDECLARED_INPUT = "W_UNDECLARED_INPUT"
+    UNUSED_INPUT = "W_UNUSED_INPUT"
+    CHANGELOG_MARKERS = "W_CHANGELOG_MARKERS"
+    CHANGELOG_STALE = "W_CHANGELOG_STALE"
+    TAG_DRAFT = "W_TAG_DRAFT"
+    UNKNOWN_KEY = "W_UNKNOWN_KEY"
+    STRAY_FILE = "W_STRAY_FILE"
+    STALE_TEMP = "W_STALE_TEMP"
+
+
 class PromptverseError(Exception):
     """A domain error with a stable code, a message and optional hints.
 
