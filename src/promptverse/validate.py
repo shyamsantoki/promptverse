@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from promptverse.errors import ErrorCode, WarningCode
+from promptverse.store import PromptState
 
 
 class Severity(StrEnum):
@@ -90,3 +91,79 @@ def report_to_json(problems: list[Problem], strict: bool) -> dict[str, object]:
         "ok": not has_failures(problems, strict),
         "problems": [problem_to_json(problem) for problem in problems],
     }
+
+
+def _problem(
+    prompt: str,
+    code: ErrorCode | WarningCode,
+    severity: Severity,
+    file: str | None,
+    message: str,
+) -> Problem:
+    """Build a problem for a prompt, or for one file inside it.
+
+    Args:
+        prompt: The prompt name.
+        code: The problem code.
+        severity: Error or warning.
+        file: The file name inside the prompt directory, or None for the prompt.
+        message: What is wrong.
+
+    Returns:
+        The problem, with its path relative to the prompts directory.
+    """
+    path = prompt if file is None else f"{prompt}/{file}"
+    return Problem(prompt, code, severity, path, message)
+
+
+def check_files(state: PromptState) -> list[Problem]:
+    """Report files that failed to load, look wrong, or do not belong.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        Load errors first, then look-alike version names, leftover temp files and
+        stray files.
+    """
+    problems = [
+        _problem(
+            state.name,
+            item.error.code,
+            Severity.ERROR,
+            item.file,
+            item.error.message.removeprefix(f"{item.file}: "),
+        )
+        for item in state.errors
+    ]
+    problems.extend(
+        _problem(
+            state.name,
+            ErrorCode.BAD_VERSION_ID,
+            Severity.ERROR,
+            name,
+            "the name looks like a version ID but is not a valid UTC date and time",
+        )
+        for name in state.bad_version_files
+    )
+    problems.extend(
+        _problem(
+            state.name,
+            WarningCode.STALE_TEMP,
+            Severity.WARNING,
+            name,
+            "left over from an interrupted write, check it before deleting",
+        )
+        for name in state.stale_files
+    )
+    problems.extend(
+        _problem(
+            state.name,
+            WarningCode.STRAY_FILE,
+            Severity.WARNING,
+            name,
+            "not a file promptverse uses",
+        )
+        for name in state.stray_files
+    )
+    return problems
