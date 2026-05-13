@@ -2,7 +2,7 @@
 
 import pytest
 
-from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 
 
 @pytest.mark.parametrize("code", list(ErrorCode))
@@ -54,3 +54,14 @@ def test_render_puts_each_hint_on_its_own_indented_line() -> None:
         "  hint: pass --version PARENT\n"
         "  hint: or run prompt upgrade"
     )
+
+
+@pytest.mark.parametrize("code", list(WarningCode))
+def test_warning_code_value_is_the_member_name_with_prefix(code: WarningCode) -> None:
+    """Each value is ``W_`` plus the member name, which catches typos."""
+    assert code.value == f"W_{code.name}"
+
+
+def test_warning_codes_do_not_overlap_with_error_codes() -> None:
+    """A code is either an error or a warning, never both."""
+    assert {c.value for c in WarningCode}.isdisjoint({c.value for c in ErrorCode})
