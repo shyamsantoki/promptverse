@@ -10,6 +10,19 @@ KNOWN_KEYS = ("name", "purpose", "inputs", "outputs")
 
 
 @dataclass(frozen=True)
+class PromptInput:
+    """A variable the application fills in, declared in PROMPT.md.
+
+    Attributes:
+        name: The placeholder name, as used in ``${name}``.
+        description: What the variable holds, if given.
+    """
+
+    name: str
+    description: str | None = None
+
+
+@dataclass(frozen=True)
 class PromptInfo:
     """The description of a prompt, read from PROMPT.md.
 
@@ -18,12 +31,14 @@ class PromptInfo:
     Attributes:
         name: A display name.
         purpose: What the prompt is for.
+        inputs: The variables the prompt expects.
         outputs: What the prompt is expected to produce.
         unknown_keys: Front matter keys the tool does not know, in file order.
     """
 
     name: str | None
     purpose: str | None
+    inputs: tuple[PromptInput, ...]
     outputs: tuple[str, ...]
     unknown_keys: tuple[str, ...]
 
@@ -67,6 +82,42 @@ def _text_list(meta: Mapping[str, object], key: str, source: str) -> tuple[str, 
     return tuple(value)
 
 
+def _parse_input(item: object, index: int, source: str) -> PromptInput:
+    """Read one entry of the ``inputs`` list.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is not a mapping with a text name
+            and, when given, a text description.
+    """
+    key = f"inputs[{index}]"
+    if not isinstance(item, dict):
+        raise _field_error(source, key, "must be a mapping with a name")
+    name = item.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise _field_error(source, f"{key}.name", "must be non-empty text")
+    description = item.get("description")
+    if description is not None and not isinstance(description, str):
+        raise _field_error(source, f"{key}.description", "must be text")
+    return PromptInput(name=name, description=description)
+
+
+def _read_inputs(meta: Mapping[str, object], source: str) -> tuple[PromptInput, ...]:
+    """Read the optional ``inputs`` list.
+
+    Returns:
+        The declared inputs, or an empty tuple if the field is absent or empty.
+
+    Raises:
+        PromptverseError: With ``E_FIELD`` if it is not a list of valid entries.
+    """
+    value = meta.get("inputs")
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise _field_error(source, "inputs", "must be a list")
+    return tuple(_parse_input(item, index, source) for index, item in enumerate(value))
+
+
 def parse_prompt_info(text: str, source: str) -> PromptInfo:
     """Read the front matter of a PROMPT.md file.
 
@@ -85,6 +136,7 @@ def parse_prompt_info(text: str, source: str) -> PromptInfo:
     return PromptInfo(
         name=_optional_text(meta, "name", source),
         purpose=_optional_text(meta, "purpose", source),
+        inputs=_read_inputs(meta, source),
         outputs=_text_list(meta, "outputs", source),
         unknown_keys=tuple(key for key in meta if key not in KNOWN_KEYS),
     )
