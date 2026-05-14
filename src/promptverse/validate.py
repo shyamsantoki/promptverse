@@ -292,3 +292,33 @@ def check_seals(state: PromptState) -> list[Problem]:
                 )
             )
     return problems
+
+
+def check_tags(state: PromptState) -> list[Problem]:
+    """Check that every tag points at a version, ideally a sealed one.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        An error for a tag whose version does not exist and a warning for one
+        that points at a draft, in tag order.
+    """
+    problems: list[Problem] = []
+    for tag in sorted(state.tags):
+        version = state.versions.get(state.tags[tag])
+        if version is None:
+            message = f"tag '{tag}' points at {state.tags[tag]}, which does not exist"
+            problems.append(
+                _problem(
+                    state.name, ErrorCode.TAG_MISSING, Severity.ERROR, "TAGS", message
+                )
+            )
+        elif not version.is_sealed:
+            message = f"tag '{tag}' points at the draft {version.id}"
+            problems.append(
+                _problem(
+                    state.name, WarningCode.TAG_DRAFT, Severity.WARNING, "TAGS", message
+                )
+            )
+    return problems
