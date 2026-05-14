@@ -6,6 +6,7 @@ from enum import StrEnum
 
 from promptverse.errors import ErrorCode, WarningCode
 from promptverse.graph import build_graph, find_cycle, roots
+from promptverse.hashing import compute_hash
 from promptverse.store import PromptState
 
 
@@ -258,3 +259,36 @@ def check_active(state: PromptState) -> list[Problem]:
             )
         ]
     return []
+
+
+def check_seals(state: PromptState) -> list[Problem]:
+    """Check that every sealed version still matches its hash.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        One error per sealed version whose body or config changed after sealing,
+        in version ID order.
+    """
+    problems: list[Problem] = []
+    for version_id in sorted(state.versions):
+        version = state.versions[version_id]
+        if version.sha256 is None:
+            continue
+        actual = compute_hash(version.body, version.config)
+        if actual != version.sha256:
+            message = (
+                "body or config changed after sealing "
+                f"(stored {version.sha256[:12]}, content gives {actual[:12]})"
+            )
+            problems.append(
+                _problem(
+                    state.name,
+                    ErrorCode.SEAL_MISMATCH,
+                    Severity.ERROR,
+                    f"{version_id}.md",
+                    message,
+                )
+            )
+    return problems
