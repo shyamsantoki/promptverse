@@ -12,6 +12,7 @@ from promptverse.store import LoadProblem, PromptState
 from promptverse.validate import (
     Problem,
     Severity,
+    check_active,
     check_files,
     check_tree,
     format_problem,
@@ -272,3 +273,37 @@ def test_check_tree_reports_a_cycle_and_the_versions_in_it() -> None:
 
     assert codes(problems) == ["E_ROOT_COUNT", "E_CYCLE"]
     assert problems[1].message == f"parent links form a cycle: {FIRST}, {SECOND}"
+
+
+def test_check_active_is_empty_for_a_sealed_active_version() -> None:
+    """A pointer to a sealed version is correct."""
+    state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
+
+    assert check_active(state) == []
+
+
+def test_check_active_warns_when_nothing_is_active() -> None:
+    """A new prompt has no active version until the first upgrade."""
+    problems = check_active(make_state(make_version(FIRST, None)))
+
+    assert [(p.code, p.severity, p.path) for p in problems] == [
+        (WarningCode.NO_ACTIVE, Severity.WARNING, "onboarding/VERSION")
+    ]
+
+
+def test_check_active_reports_a_pointer_to_a_missing_version() -> None:
+    """VERSION must name a version that exists."""
+    problems = check_active(
+        make_state(make_version(FIRST, None, sealed=True), active=SECOND)
+    )
+
+    assert codes(problems) == ["E_ACTIVE_MISSING"]
+    assert problems[0].message == f"it names {SECOND}, which does not exist"
+
+
+def test_check_active_reports_a_pointer_to_a_draft() -> None:
+    """A draft can never be active."""
+    problems = check_active(make_state(make_version(FIRST, None), active=FIRST))
+
+    assert codes(problems) == ["E_ACTIVE_UNSEALED"]
+    assert problems[0].message == f"the active version {FIRST} is a draft"
