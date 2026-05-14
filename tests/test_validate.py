@@ -1,6 +1,7 @@
 """Tests for the validate checks."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from promptverse.validate import (
     Severity,
     check_active,
     check_files,
+    check_seals,
     check_tree,
     format_problem,
     has_failures,
@@ -307,3 +309,46 @@ def test_check_active_reports_a_pointer_to_a_draft() -> None:
 
     assert codes(problems) == ["E_ACTIVE_UNSEALED"]
     assert problems[0].message == f"the active version {FIRST} is a draft"
+
+
+def test_check_seals_accepts_untouched_sealed_versions_and_ignores_drafts() -> None:
+    """Only a hash that no longer matches is a problem."""
+    state = make_state(
+        make_version(FIRST, None, sealed=True, config={"model": "gpt-4o"}),
+        make_version(SECOND, FIRST),
+    )
+
+    assert check_seals(state) == []
+
+
+def test_check_seals_reports_a_body_edited_after_sealing() -> None:
+    """Changing a sealed body makes the stored hash stale."""
+    sealed = make_version(FIRST, None, sealed=True)
+    state = make_state(replace(sealed, body="edited\n"))
+
+    problems = check_seals(state)
+
+    assert [(p.code, p.path) for p in problems] == [
+        (ErrorCode.SEAL_MISMATCH, f"onboarding/{FIRST}.md")
+    ]
+    assert problems[0].message.startswith(
+        "body or config changed after sealing (stored "
+    )
+
+
+def test_check_seals_reports_a_config_edited_after_sealing() -> None:
+    """The hash covers config as well as the body."""
+    sealed = make_version(FIRST, None, sealed=True, config={"temperature": 0.2})
+
+    assert codes(
+        check_seals(make_state(replace(sealed, config={"temperature": 0.9})))
+    ) == ["E_SEAL_MISMATCH"]
+
+
+def test_check_seals_does_not_mind_a_changed_message_or_parent() -> None:
+    """Those fields are outside the hash, so delete can rewrite parent safely."""
+    sealed = make_version(SECOND, FIRST, sealed=True)
+
+    assert (
+        check_seals(make_state(replace(sealed, message="reworded", parent=None))) == []
+    )
