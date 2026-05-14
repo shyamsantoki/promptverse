@@ -16,6 +16,7 @@ from promptverse.validate import (
     check_active,
     check_files,
     check_seals,
+    check_tags,
     check_tree,
     format_problem,
     has_failures,
@@ -352,3 +353,33 @@ def test_check_seals_does_not_mind_a_changed_message_or_parent() -> None:
     assert (
         check_seals(make_state(replace(sealed, message="reworded", parent=None))) == []
     )
+
+
+def test_check_tags_is_empty_when_tags_point_at_sealed_versions() -> None:
+    """A good tag is not a problem."""
+    state = make_state(make_version(FIRST, None, sealed=True), tags={"prod": FIRST})
+
+    assert check_tags(state) == []
+
+
+def test_check_tags_reports_a_tag_for_a_missing_version() -> None:
+    """A tag that names nothing is an error."""
+    problems = check_tags(make_state(make_version(FIRST, None), tags={"prod": SECOND}))
+
+    assert [(p.code, p.severity, p.path) for p in problems] == [
+        (ErrorCode.TAG_MISSING, Severity.ERROR, "onboarding/TAGS")
+    ]
+    assert problems[0].message == f"tag 'prod' points at {SECOND}, which does not exist"
+
+
+def test_check_tags_warns_about_a_tag_on_a_draft_and_sorts_by_tag() -> None:
+    """A draft is allowed to be tagged, but validate says so."""
+    state = make_state(make_version(FIRST, None), tags={"zeta": FIRST, "alpha": FIRST})
+
+    problems = check_tags(state)
+
+    assert codes(problems) == ["W_TAG_DRAFT", "W_TAG_DRAFT"]
+    assert [p.message for p in problems] == [
+        f"tag 'alpha' points at the draft {FIRST}",
+        f"tag 'zeta' points at the draft {FIRST}",
+    ]
