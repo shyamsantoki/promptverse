@@ -4,9 +4,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from promptverse.changelog import update_changelog
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.graph import build_graph, find_cycle, roots
-from promptverse.hashing import compute_hash
+from promptverse.hashing import compute_hash, normalize_newlines
 from promptverse.promptdoc import parse_prompt_info
 from promptverse.store import PROMPT_FILE, PromptState
 
@@ -408,6 +409,43 @@ def check_unknown_keys(state: PromptState) -> list[Problem]:
     ]
 
 
+def _check_changelog(state: PromptState, text: str) -> list[Problem]:
+    """Check the changelog region of PROMPT.md against the version files.
+
+    Args:
+        state: The prompt as read from disk.
+        text: The text of PROMPT.md, whose front matter is known to be valid.
+
+    Returns:
+        A warning if the markers are missing or repeated, or if the region differs
+        from what ``prompt sync`` would write.
+    """
+    updated = update_changelog(text, state.versions.values(), PROMPT_FILE)
+    if updated is None:
+        message = "the changelog markers are missing or not used exactly once"
+        return [
+            _problem(
+                state.name,
+                WarningCode.CHANGELOG_MARKERS,
+                Severity.WARNING,
+                PROMPT_FILE,
+                message,
+            )
+        ]
+    if updated != normalize_newlines(text):
+        message = "the changelog is out of date, run: prompt sync"
+        return [
+            _problem(
+                state.name,
+                WarningCode.CHANGELOG_STALE,
+                Severity.WARNING,
+                PROMPT_FILE,
+                message,
+            )
+        ]
+    return []
+
+
 def check_prompt_md(state: PromptState) -> list[Problem]:
     """Check the front matter of PROMPT.md.
 
@@ -428,7 +466,7 @@ def check_prompt_md(state: PromptState) -> list[Problem]:
     except PromptverseError as err:
         message = err.message.removeprefix(f"{PROMPT_FILE}: ")
         return [_problem(state.name, err.code, Severity.ERROR, PROMPT_FILE, message)]
-    return [
+    problems = [
         _problem(
             state.name,
             WarningCode.UNKNOWN_KEY,
@@ -438,3 +476,5 @@ def check_prompt_md(state: PromptState) -> list[Problem]:
         )
         for key in info.unknown_keys
     ]
+    problems.extend(_check_changelog(state, state.prompt_md))
+    return problems
