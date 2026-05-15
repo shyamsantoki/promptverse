@@ -525,3 +525,27 @@ def check_prompt_md(state: PromptState) -> list[Problem]:
     problems.extend(_check_changelog(state, state.prompt_md))
     problems.extend(_check_inputs(state, info))
     return problems
+
+
+def validate_prompt(state: PromptState) -> list[Problem]:
+    """Run every check on one prompt.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        All problems, grouped by check in a fixed order: files, tree, VERSION,
+        seals, tags, unedited drafts, ID order, unknown keys, then PROMPT.md.
+    """
+    checks = (
+        check_files,
+        check_tree,
+        check_active,
+        check_seals,
+        check_tags,
+        check_unedited_drafts,
+        check_id_order,
+        check_unknown_keys,
+        check_prompt_md,
+    )
+    return [problem for check in checks for problem in check(state)]
