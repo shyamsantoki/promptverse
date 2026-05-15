@@ -383,3 +383,25 @@ def check_id_order(state: PromptState) -> list[Problem]:
                 )
             )
     return problems
+
+
+def check_unknown_keys(state: PromptState) -> list[Problem]:
+    """Report front matter keys on versions that the tool does not know.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        A warning per unknown key, in version ID order and then file order.
+    """
+    return [
+        _problem(
+            state.name,
+            WarningCode.UNKNOWN_KEY,
+            Severity.WARNING,
+            f"{version_id}.md",
+            f"unknown key '{key}'",
+        )
+        for version_id in sorted(state.versions)
+        for key in state.versions[version_id].extra
+    ]
