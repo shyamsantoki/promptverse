@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from promptverse.changelog import END_MARKER, START_MARKER
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.hashing import compute_hash
 from promptverse.model import Version
@@ -16,6 +17,7 @@ from promptverse.validate import (
     check_active,
     check_files,
     check_id_order,
+    check_prompt_md,
     check_seals,
     check_tags,
     check_tree,
@@ -480,3 +482,50 @@ def test_check_unknown_keys_reports_each_key_in_version_then_file_order() -> Non
 def test_check_unknown_keys_is_empty_for_versions_with_only_known_keys() -> None:
     """No extra keys, no warnings."""
     assert check_unknown_keys(make_state(make_version(FIRST, None))) == []
+
+
+def prompt_md(front: str = "name: onboarding\n", region: str | None = "") -> str:
+    """Build a PROMPT.md file. A region of None leaves the changelog markers out."""
+    markers = "" if region is None else f"{START_MARKER}\n{region}{END_MARKER}\n"
+    return f"---\n{front}---\n\n{markers}"
+
+
+def test_check_prompt_md_is_empty_for_a_good_file_and_for_a_missing_one() -> None:
+    """A missing PROMPT.md has no code in the spec, so nothing is reported."""
+    assert check_prompt_md(make_state(prompt_md=prompt_md())) == []
+    assert check_prompt_md(make_state()) == []
+
+
+def test_check_prompt_md_reports_broken_front_matter_on_the_file() -> None:
+    """A file without the opening delimiter is E_FRONTMATTER."""
+    problems = check_prompt_md(make_state(prompt_md="name: x\n"))
+
+    assert [(p.code, p.severity, p.path, p.message) for p in problems] == [
+        (
+            ErrorCode.FRONTMATTER,
+            Severity.ERROR,
+            "onboarding/PROMPT.md",
+            "line 1 must be exactly '---'",
+        )
+    ]
+
+
+def test_check_prompt_md_reports_a_field_of_the_wrong_type() -> None:
+    """A number as the name is E_FIELD."""
+    problems = check_prompt_md(make_state(prompt_md=prompt_md("name: 5\n")))
+
+    assert [(p.code, p.message) for p in problems] == [
+        (ErrorCode.FIELD, "field 'name' must be text, not int")
+    ]
+
+
+def test_check_prompt_md_warns_about_unknown_keys_in_file_order() -> None:
+    """Unknown keys are kept and reported."""
+    problems = check_prompt_md(
+        make_state(prompt_md=prompt_md("zebra: 1\nowner: ana\n"))
+    )
+
+    assert [(p.code, p.path, p.message) for p in problems] == [
+        (WarningCode.UNKNOWN_KEY, "onboarding/PROMPT.md", "unknown key 'zebra'"),
+        (WarningCode.UNKNOWN_KEY, "onboarding/PROMPT.md", "unknown key 'owner'"),
+    ]
