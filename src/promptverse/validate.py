@@ -8,7 +8,8 @@ from promptverse.changelog import update_changelog
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.graph import build_graph, find_cycle, roots
 from promptverse.hashing import compute_hash, normalize_newlines
-from promptverse.promptdoc import parse_prompt_info
+from promptverse.placeholders import find_placeholders
+from promptverse.promptdoc import PromptInfo, parse_prompt_info
 from promptverse.store import PROMPT_FILE, PromptState
 
 
@@ -409,6 +410,51 @@ def check_unknown_keys(state: PromptState) -> list[Problem]:
     ]
 
 
+def _check_inputs(state: PromptState, info: PromptInfo) -> list[Problem]:
+    """Compare the placeholders of the active body with the declared inputs.
+
+    Nothing is reported when no version is active or PROMPT.md declares no inputs,
+    because there is nothing to compare.
+
+    Args:
+        state: The prompt as read from disk.
+        info: The parsed front matter of PROMPT.md.
+
+    Returns:
+        A warning for each placeholder the inputs do not list, in order of first
+        use, then one for each declared input the body does not use.
+    """
+    active = state.versions.get(state.active) if state.active else None
+    if active is None or not info.inputs:
+        return []
+    declared = [item.name for item in info.inputs]
+    used = find_placeholders(active.body)
+    problems = [
+        _problem(
+            state.name,
+            WarningCode.UNDECLARED_INPUT,
+            Severity.WARNING,
+            PROMPT_FILE,
+            f"the active version {active.id} uses the placeholder '{name}', "
+            "which is not listed under inputs",
+        )
+        for name in used
+        if name not in declared
+    ]
+    problems.extend(
+        _problem(
+            state.name,
+            WarningCode.UNUSED_INPUT,
+            Severity.WARNING,
+            PROMPT_FILE,
+            f"input '{name}' is not used by the active version {active.id}",
+        )
+        for name in declared
+        if name not in used
+    )
+    return problems
+
+
 def _check_changelog(state: PromptState, text: str) -> list[Problem]:
     """Check the changelog region of PROMPT.md against the version files.
 
@@ -477,4 +523,5 @@ def check_prompt_md(state: PromptState) -> list[Problem]:
         for key in info.unknown_keys
     ]
     problems.extend(_check_changelog(state, state.prompt_md))
+    problems.extend(_check_inputs(state, info))
     return problems
