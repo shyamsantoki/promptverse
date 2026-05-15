@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from promptverse.changelog import END_MARKER, START_MARKER
+from promptverse.changelog import END_MARKER, START_MARKER, render_changelog
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.hashing import compute_hash
 from promptverse.model import Version
@@ -528,4 +528,67 @@ def test_check_prompt_md_warns_about_unknown_keys_in_file_order() -> None:
     assert [(p.code, p.path, p.message) for p in problems] == [
         (WarningCode.UNKNOWN_KEY, "onboarding/PROMPT.md", "unknown key 'zebra'"),
         (WarningCode.UNKNOWN_KEY, "onboarding/PROMPT.md", "unknown key 'owner'"),
+    ]
+
+
+def current_prompt_md(*versions: Version) -> str:
+    """Build a PROMPT.md whose changelog region is exactly what sync would write."""
+    return prompt_md(region=render_changelog(versions) + "\n")
+
+
+def test_check_prompt_md_accepts_a_changelog_that_is_up_to_date() -> None:
+    """A region equal to the generated one is not stale."""
+    versions = (make_version(FIRST, None), make_version(SECOND, FIRST))
+    state = make_state(*versions, prompt_md=current_prompt_md(*versions))
+
+    assert check_prompt_md(state) == []
+
+
+def test_check_prompt_md_accepts_an_up_to_date_changelog_with_crlf_newlines() -> None:
+    """Line endings alone do not make the changelog stale."""
+    version = make_version(FIRST, None)
+    text = current_prompt_md(version).replace("\n", "\r\n")
+
+    assert check_prompt_md(make_state(version, prompt_md=text)) == []
+
+
+def test_check_prompt_md_warns_when_the_changelog_is_out_of_date() -> None:
+    """A version added by hand makes the region stale."""
+    state = make_state(
+        make_version(FIRST, None), prompt_md=prompt_md(region="old line\n")
+    )
+
+    problems = check_prompt_md(state)
+
+    assert [(p.code, p.severity, p.path) for p in problems] == [
+        (WarningCode.CHANGELOG_STALE, Severity.WARNING, "onboarding/PROMPT.md")
+    ]
+    assert problems[0].message == "the changelog is out of date, run: prompt sync"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        prompt_md(region=None),
+        prompt_md(region="") + START_MARKER + "\n",
+        prompt_md(region="") + END_MARKER + "\n",
+    ],
+)
+def test_check_prompt_md_warns_when_the_markers_are_missing_or_repeated(
+    text: str,
+) -> None:
+    """The tool never guesses which markers to use, so it asks for them to be fixed."""
+    problems = check_prompt_md(make_state(prompt_md=text))
+
+    assert codes(problems) == ["W_CHANGELOG_MARKERS"]
+    assert (
+        problems[0].message
+        == "the changelog markers are missing or not used exactly once"
+    )
+
+
+def test_check_prompt_md_skips_the_changelog_when_the_front_matter_is_broken() -> None:
+    """Only the front matter error is reported, not a second warning."""
+    assert codes(check_prompt_md(make_state(prompt_md="no front matter"))) == [
+        "E_FRONTMATTER"
     ]
