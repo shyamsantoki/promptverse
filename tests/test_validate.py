@@ -20,6 +20,7 @@ from promptverse.validate import (
     check_tags,
     check_tree,
     check_unedited_drafts,
+    check_unknown_keys,
     format_problem,
     has_failures,
     problem_to_json,
@@ -458,3 +459,24 @@ def test_check_id_order_is_empty_for_ordered_ids_and_ignores_missing_parents() -
     )
 
     assert check_id_order(state) == []
+
+
+def test_check_unknown_keys_reports_each_key_in_version_then_file_order() -> None:
+    """Unknown keys are warnings, kept in the order they appear."""
+    state = make_state(
+        make_version(SECOND, FIRST, extra={"owner": "ana", "reviewed": True}),
+        make_version(FIRST, None, extra={"ticket": "X-1"}),
+    )
+
+    problems = check_unknown_keys(state)
+
+    assert [(p.code, p.path, p.message) for p in problems] == [
+        (WarningCode.UNKNOWN_KEY, f"onboarding/{FIRST}.md", "unknown key 'ticket'"),
+        (WarningCode.UNKNOWN_KEY, f"onboarding/{SECOND}.md", "unknown key 'owner'"),
+        (WarningCode.UNKNOWN_KEY, f"onboarding/{SECOND}.md", "unknown key 'reviewed'"),
+    ]
+
+
+def test_check_unknown_keys_is_empty_for_versions_with_only_known_keys() -> None:
+    """No extra keys, no warnings."""
+    assert check_unknown_keys(make_state(make_version(FIRST, None))) == []
