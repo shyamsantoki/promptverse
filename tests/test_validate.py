@@ -18,6 +18,7 @@ from promptverse.validate import (
     check_seals,
     check_tags,
     check_tree,
+    check_unedited_drafts,
     format_problem,
     has_failures,
     problem_to_json,
@@ -383,3 +384,48 @@ def test_check_tags_warns_about_a_tag_on_a_draft_and_sorts_by_tag() -> None:
         f"tag 'alpha' points at the draft {FIRST}",
         f"tag 'zeta' points at the draft {FIRST}",
     ]
+
+
+def test_check_unedited_drafts_warns_about_a_copy_of_the_parent() -> None:
+    """A draft that still equals its parent has not been edited."""
+    state = make_state(
+        make_version(FIRST, None, sealed=True), make_version(SECOND, FIRST)
+    )
+
+    problems = check_unedited_drafts(state)
+
+    assert [(p.code, p.path) for p in problems] == [
+        (WarningCode.UNEDITED_COPY, f"onboarding/{SECOND}.md")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("draft_body", "draft_config"),
+    [("changed\n", None), ("text\n", {"model": "gpt-4o"})],
+)
+def test_check_unedited_drafts_accepts_a_draft_that_differs(
+    draft_body: str, draft_config: Mapping[str, object] | None
+) -> None:
+    """A different body or config means the draft has been edited."""
+    parent = make_version(FIRST, None, sealed=True)
+    draft = make_version(SECOND, FIRST, body=draft_body, config=draft_config)
+
+    assert check_unedited_drafts(make_state(parent, draft)) == []
+
+
+def test_check_unedited_drafts_treats_missing_and_empty_config_as_equal() -> None:
+    """A draft with config {} is still a copy of a parent with no config."""
+    state = make_state(
+        make_version(FIRST, None, sealed=True), make_version(SECOND, FIRST, config={})
+    )
+
+    assert codes(check_unedited_drafts(state)) == ["W_UNEDITED_COPY"]
+
+
+def test_check_unedited_drafts_ignores_sealed_versions_and_the_root() -> None:
+    """Only drafts with a parent are checked."""
+    state = make_state(
+        make_version(FIRST, None), make_version(SECOND, FIRST, sealed=True)
+    )
+
+    assert check_unedited_drafts(state) == []
