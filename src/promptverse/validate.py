@@ -322,3 +322,37 @@ def check_tags(state: PromptState) -> list[Problem]:
                 )
             )
     return problems
+
+
+def check_unedited_drafts(state: PromptState) -> list[Problem]:
+    """Find drafts that are still an exact copy of their parent.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        A warning for each draft whose body and config equal its parent's, in ID
+        order. The root has no parent, so it is never reported.
+    """
+    problems: list[Problem] = []
+    for version_id in sorted(state.versions):
+        version = state.versions[version_id]
+        parent = state.versions.get(version.parent) if version.parent else None
+        same_text = parent is not None and version.body == parent.body
+        same_config = parent is not None and (version.config or {}) == (
+            parent.config or {}
+        )
+        if not version.is_sealed and same_text and same_config:
+            message = (
+                "body and config are identical to the parent, edit it before upgrading"
+            )
+            problems.append(
+                _problem(
+                    state.name,
+                    WarningCode.UNEDITED_COPY,
+                    Severity.WARNING,
+                    f"{version_id}.md",
+                    message,
+                )
+            )
+    return problems
