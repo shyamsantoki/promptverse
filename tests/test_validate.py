@@ -592,3 +592,74 @@ def test_check_prompt_md_skips_the_changelog_when_the_front_matter_is_broken() -
     assert codes(check_prompt_md(make_state(prompt_md="no front matter"))) == [
         "E_FRONTMATTER"
     ]
+
+
+DOLLAR = chr(36)
+TWO_VARIABLES = f"Ask {DOLLAR}{{question}} in a {DOLLAR}{{tone}} tone\n"
+BOTH_INPUTS = "inputs:\n  - name: question\n  - name: tone\n"
+
+
+def inputs_state(
+    front: str, body: str = TWO_VARIABLES, active: bool = True
+) -> PromptState:
+    """Build a prompt with one sealed version and the given PROMPT.md front matter."""
+    version = make_version(FIRST, None, body=body, sealed=True)
+    text = prompt_md(front, region=render_changelog([version]) + "\n")
+    return make_state(version, active=FIRST if active else None, prompt_md=text)
+
+
+def test_check_prompt_md_accepts_inputs_that_match_the_active_body() -> None:
+    """Every placeholder is declared and every input is used."""
+    assert check_prompt_md(inputs_state(BOTH_INPUTS)) == []
+
+
+def test_check_prompt_md_warns_about_a_placeholder_that_is_not_declared() -> None:
+    """The body uses {tone} but PROMPT.md only lists the question."""
+    problems = check_prompt_md(inputs_state("inputs:\n  - name: question\n"))
+
+    assert [(p.code, p.path) for p in problems] == [
+        (WarningCode.UNDECLARED_INPUT, "onboarding/PROMPT.md")
+    ]
+    assert problems[0].message == (
+        f"the active version {FIRST} uses the placeholder 'tone', "
+        "which is not listed under inputs"
+    )
+
+
+def test_check_prompt_md_warns_about_an_input_the_body_does_not_use() -> None:
+    """A declared input that no placeholder uses is flagged."""
+    problems = check_prompt_md(inputs_state(BOTH_INPUTS + "  - name: language\n"))
+
+    assert [(p.code, p.message) for p in problems] == [
+        (
+            WarningCode.UNUSED_INPUT,
+            f"input 'language' is not used by the active version {FIRST}",
+        )
+    ]
+
+
+def test_check_prompt_md_lists_undeclared_before_unused_inputs() -> None:
+    """Both directions can be reported at once, in a fixed order."""
+    problems = check_prompt_md(inputs_state("inputs:\n  - name: other\n"))
+
+    assert codes(problems) == [
+        "W_UNDECLARED_INPUT",
+        "W_UNDECLARED_INPUT",
+        "W_UNUSED_INPUT",
+    ]
+    assert [p.message.split("'")[1] for p in problems] == ["question", "tone", "other"]
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        inputs_state(BOTH_INPUTS, active=False),
+        inputs_state("name: onboarding\n"),
+        inputs_state("inputs: []\n"),
+    ],
+)
+def test_check_prompt_md_skips_the_input_checks_without_an_active_version_or_inputs(
+    state: PromptState,
+) -> None:
+    """Nothing active, or no inputs declared, leaves nothing to compare."""
+    assert check_prompt_md(state) == []
