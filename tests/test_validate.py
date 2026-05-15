@@ -15,6 +15,7 @@ from promptverse.validate import (
     Severity,
     check_active,
     check_files,
+    check_id_order,
     check_seals,
     check_tags,
     check_tree,
@@ -429,3 +430,31 @@ def test_check_unedited_drafts_ignores_sealed_versions_and_the_root() -> None:
     )
 
     assert check_unedited_drafts(state) == []
+
+
+def test_check_id_order_warns_when_a_child_is_not_later_than_its_parent() -> None:
+    """Equal and earlier IDs are both out of order."""
+    state = make_state(
+        make_version(SECOND, None),
+        make_version(FIRST, SECOND),
+        make_version(THIRD, THIRD),
+    )
+
+    problems = check_id_order(state)
+
+    assert [(p.code, p.path) for p in problems] == [
+        (WarningCode.ID_ORDER, f"onboarding/{FIRST}.md"),
+        (WarningCode.ID_ORDER, f"onboarding/{THIRD}.md"),
+    ]
+    assert problems[0].message == f"its ID is not later than its parent {SECOND}"
+
+
+def test_check_id_order_is_empty_for_ordered_ids_and_ignores_missing_parents() -> None:
+    """A normal chain is fine, and a missing parent is the tree check's business."""
+    state = make_state(
+        make_version(FIRST, None),
+        make_version(SECOND, FIRST),
+        make_version(THIRD, "20250101T000000Z"),
+    )
+
+    assert check_id_order(state) == []
