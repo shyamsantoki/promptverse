@@ -356,3 +356,30 @@ def check_unedited_drafts(state: PromptState) -> list[Problem]:
                 )
             )
     return problems
+
+
+def check_id_order(state: PromptState) -> list[Problem]:
+    """Find versions whose ID is not later than their parent's.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        A warning for each such version in ID order, which usually means a clock
+        that ran backwards or a hand-edited ID.
+    """
+    problems: list[Problem] = []
+    for version_id in sorted(state.versions):
+        parent = state.versions[version_id].parent
+        if parent is not None and parent in state.versions and version_id <= parent:
+            message = f"its ID is not later than its parent {parent}"
+            problems.append(
+                _problem(
+                    state.name,
+                    WarningCode.ID_ORDER,
+                    Severity.WARNING,
+                    f"{version_id}.md",
+                    message,
+                )
+            )
+    return problems
