@@ -4,10 +4,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from promptverse.errors import ErrorCode, WarningCode
+from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.graph import build_graph, find_cycle, roots
 from promptverse.hashing import compute_hash
-from promptverse.store import PromptState
+from promptverse.promptdoc import parse_prompt_info
+from promptverse.store import PROMPT_FILE, PromptState
 
 
 class Severity(StrEnum):
@@ -404,4 +405,36 @@ def check_unknown_keys(state: PromptState) -> list[Problem]:
         )
         for version_id in sorted(state.versions)
         for key in state.versions[version_id].extra
+    ]
+
+
+def check_prompt_md(state: PromptState) -> list[Problem]:
+    """Check the front matter of PROMPT.md.
+
+    A missing PROMPT.md is not reported, because the spec lists no code for it.
+    A broken front matter stops the other PROMPT.md checks, which need it.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        The front matter or field error if there is one, otherwise a warning for
+        each unknown key.
+    """
+    if state.prompt_md is None:
+        return []
+    try:
+        info = parse_prompt_info(state.prompt_md, PROMPT_FILE)
+    except PromptverseError as err:
+        message = err.message.removeprefix(f"{PROMPT_FILE}: ")
+        return [_problem(state.name, err.code, Severity.ERROR, PROMPT_FILE, message)]
+    return [
+        _problem(
+            state.name,
+            WarningCode.UNKNOWN_KEY,
+            Severity.WARNING,
+            PROMPT_FILE,
+            f"unknown key '{key}'",
+        )
+        for key in info.unknown_keys
     ]
