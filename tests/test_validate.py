@@ -1,15 +1,15 @@
 """Tests for the validate checks."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from builders import FIRST, SECOND, THIRD, make_state, make_version
 
 from promptverse.changelog import END_MARKER, START_MARKER, render_changelog
 from promptverse.config import parse_config
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
-from promptverse.hashing import compute_hash
 from promptverse.model import Version
 from promptverse.store import LoadProblem, PromptState
 from promptverse.validate import (
@@ -114,31 +114,6 @@ def test_report_to_json_is_ok_and_empty_for_a_clean_project() -> None:
     assert report_to_json([], strict=False) == {"ok": True, "problems": []}
 
 
-def make_state(
-    *versions: Version,
-    active: str | None = None,
-    tags: Mapping[str, str] | None = None,
-    prompt_md: str | None = None,
-    errors: Sequence[LoadProblem] = (),
-    bad_version_files: Sequence[str] = (),
-    stale_files: Sequence[str] = (),
-    stray_files: Sequence[str] = (),
-) -> PromptState:
-    """Build a PromptState in memory, so checks can be tested without a disk."""
-    return PromptState(
-        name="onboarding",
-        path=Path("/project/prompts/onboarding"),
-        versions={version.id: version for version in versions},
-        active=active,
-        tags=tags or {},
-        prompt_md=prompt_md,
-        errors=tuple(errors),
-        bad_version_files=tuple(bad_version_files),
-        stale_files=tuple(stale_files),
-        stray_files=tuple(stray_files),
-    )
-
-
 def codes(problems: list[Problem]) -> list[str]:
     """List the codes of some problems, as text."""
     return [problem.code.value for problem in problems]
@@ -201,35 +176,6 @@ def test_check_files_reports_names_that_look_like_ids_stale_files_and_stray_file
         "onboarding/.promptverse-bak-0001",
         "onboarding/notes.txt",
     ]
-
-
-FIRST = "20251130T190234Z"
-SECOND = "20251201T101500Z"
-THIRD = "20251202T140000Z"
-SEALED_AT = "20251204T163000Z"
-
-
-def make_version(
-    version_id: str,
-    parent: str | None,
-    *,
-    body: str = "text\n",
-    config: Mapping[str, object] | None = None,
-    sealed: bool = False,
-    extra: Mapping[str, object] | None = None,
-) -> Version:
-    """Build a version, sealed with a correct hash when asked."""
-    return Version(
-        id=version_id,
-        type="initial" if parent is None else "fix",
-        message="a change",
-        parent=parent,
-        body=body,
-        config=config,
-        sha256=compute_hash(body, config) if sealed else None,
-        sealed_at=SEALED_AT if sealed else None,
-        extra=extra or {},
-    )
 
 
 def test_check_tree_is_empty_for_a_proper_tree() -> None:
