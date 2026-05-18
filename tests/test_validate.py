@@ -494,10 +494,23 @@ def prompt_md(front: str = "name: onboarding\n", region: str | None = "") -> str
     return f"---\n{front}---\n\n{markers}"
 
 
-def test_check_prompt_md_is_empty_for_a_good_file_and_for_a_missing_one() -> None:
-    """A missing PROMPT.md has no code in the spec, so nothing is reported."""
+def test_check_prompt_md_is_empty_for_a_good_file() -> None:
+    """A well-formed PROMPT.md has nothing to report."""
     assert check_prompt_md(make_state(prompt_md=prompt_md())) == []
-    assert check_prompt_md(make_state()) == []
+
+
+def test_check_prompt_md_reports_a_missing_file_as_an_error() -> None:
+    """Every prompt needs a PROMPT.md, so its absence is E_PROMPT_MD_MISSING."""
+    problems = check_prompt_md(make_state())
+
+    assert [(p.code, p.severity, p.path, p.message) for p in problems] == [
+        (
+            ErrorCode.PROMPT_MD_MISSING,
+            Severity.ERROR,
+            "onboarding/PROMPT.md",
+            "the file is missing, every prompt needs a PROMPT.md",
+        )
+    ]
 
 
 def test_check_prompt_md_reports_broken_front_matter_on_the_file() -> None:
@@ -704,6 +717,7 @@ def test_validate_prompt_runs_the_checks_in_a_fixed_order() -> None:
         "E_SEAL_MISMATCH",
         "E_TAG_MISSING",
         "W_UNKNOWN_KEY",
+        "E_PROMPT_MD_MISSING",
     ]
 
 
@@ -738,4 +752,5 @@ def test_validate_project_lists_config_problems_before_each_prompt() -> None:
         "W_UNKNOWN_KEY",
         "E_ROOT_COUNT",
         "W_NO_ACTIVE",
+        "E_PROMPT_MD_MISSING",
     ]
