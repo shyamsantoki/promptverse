@@ -494,20 +494,29 @@ def _check_changelog(state: PromptState, text: str) -> list[Problem]:
 
 
 def check_prompt_md(state: PromptState) -> list[Problem]:
-    """Check the front matter of PROMPT.md.
+    """Check that PROMPT.md exists and that its front matter is sound.
 
-    A missing PROMPT.md is not reported, because the spec lists no code for it.
     A broken front matter stops the other PROMPT.md checks, which need it.
 
     Args:
         state: The prompt as read from disk.
 
     Returns:
-        The front matter or field error if there is one, otherwise a warning for
-        each unknown key.
+        ``E_PROMPT_MD_MISSING`` if the file is absent, the front matter or field
+        error if there is one, otherwise the warnings for unknown keys, the
+        changelog and the inputs.
     """
     if state.prompt_md is None:
-        return []
+        message = "the file is missing, every prompt needs a PROMPT.md"
+        return [
+            _problem(
+                state.name,
+                ErrorCode.PROMPT_MD_MISSING,
+                Severity.ERROR,
+                PROMPT_FILE,
+                message,
+            )
+        ]
     try:
         info = parse_prompt_info(state.prompt_md, PROMPT_FILE)
     except PromptverseError as err:
