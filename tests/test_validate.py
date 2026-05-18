@@ -27,6 +27,7 @@ from promptverse.validate import (
     has_failures,
     problem_to_json,
     report_to_json,
+    validate_prompt,
 )
 
 ERROR = Problem(
@@ -663,3 +664,41 @@ def test_check_prompt_md_skips_the_input_checks_without_an_active_version_or_inp
 ) -> None:
     """Nothing active, or no inputs declared, leaves nothing to compare."""
     assert check_prompt_md(state) == []
+
+
+def clean_state() -> PromptState:
+    """Build a prompt with nothing wrong: two sealed versions, a tag and a fresh log."""
+    versions = (
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, body="changed\n", sealed=True),
+    )
+    return make_state(
+        *versions,
+        active=SECOND,
+        tags={"prod": SECOND},
+        prompt_md=current_prompt_md(*versions),
+    )
+
+
+def test_validate_prompt_is_empty_for_a_clean_prompt() -> None:
+    """A well-kept prompt passes every check."""
+    assert validate_prompt(clean_state()) == []
+
+
+def test_validate_prompt_runs_the_checks_in_a_fixed_order() -> None:
+    """Problems come out grouped by check, so the output is stable."""
+    sealed = make_version(FIRST, None, sealed=True)
+    state = make_state(
+        replace(sealed, body="edited\n", extra={"owner": "ana"}),
+        make_version(SECOND, FIRST),
+        tags={"prod": THIRD},
+        stray_files=["notes.txt"],
+    )
+
+    assert codes(validate_prompt(state)) == [
+        "W_STRAY_FILE",
+        "W_NO_ACTIVE",
+        "E_SEAL_MISMATCH",
+        "E_TAG_MISSING",
+        "W_UNKNOWN_KEY",
+    ]
