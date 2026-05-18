@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from promptverse.changelog import END_MARKER, START_MARKER, render_changelog
+from promptverse.config import parse_config
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.hashing import compute_hash
 from promptverse.model import Version
@@ -27,6 +28,8 @@ from promptverse.validate import (
     has_failures,
     problem_to_json,
     report_to_json,
+    validate_config,
+    validate_project,
     validate_prompt,
 )
 
@@ -701,4 +704,38 @@ def test_validate_prompt_runs_the_checks_in_a_fixed_order() -> None:
         "E_SEAL_MISMATCH",
         "E_TAG_MISSING",
         "W_UNKNOWN_KEY",
+    ]
+
+
+CONFIG_PATH = Path("/project/prompts.toml")
+
+
+def test_validate_config_warns_about_unknown_keys_in_the_config_file() -> None:
+    """Unknown keys belong to no prompt and name the config file."""
+    config = parse_config(
+        {"format_version": 1, "dir": "p", "colour": "red"}, CONFIG_PATH
+    )
+
+    assert validate_config(config) == [
+        Problem(
+            None,
+            WarningCode.UNKNOWN_KEY,
+            Severity.WARNING,
+            "prompts.toml",
+            "unknown key 'colour'",
+        )
+    ]
+
+
+def test_validate_project_lists_config_problems_before_each_prompt() -> None:
+    """The config comes first, then prompts in the order given."""
+    config = parse_config(
+        {"format_version": 1, "dir": "p", "colour": "red"}, CONFIG_PATH
+    )
+    broken = make_state()
+
+    assert codes(validate_project(config, [clean_state(), broken])) == [
+        "W_UNKNOWN_KEY",
+        "E_ROOT_COUNT",
+        "W_NO_ACTIVE",
     ]
