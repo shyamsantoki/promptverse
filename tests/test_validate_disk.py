@@ -74,3 +74,42 @@ def test_editing_a_sealed_body_by_hand_fails_validation(tmp_path: Path) -> None:
 
     assert codes(problems) == ["E_SEAL_MISMATCH"]
     assert problems[0].path == f"onboarding/{FIRST}.md"
+
+
+def test_deleting_the_active_version_file_is_reported(tmp_path: Path) -> None:
+    """The pointer, the tag and the changelog all notice the missing file."""
+    directory = write_prompt(tmp_path)
+    (directory / f"{SECOND}.md").unlink()
+
+    assert codes(validate(tmp_path)) == [
+        "E_ACTIVE_MISSING",
+        "E_TAG_MISSING",
+        "W_CHANGELOG_STALE",
+    ]
+
+
+def test_a_leftover_temp_file_and_a_stray_file_are_only_warnings(
+    tmp_path: Path,
+) -> None:
+    """They never make a command fail."""
+    directory = write_prompt(tmp_path)
+    (directory / ".promptverse-tmp-0001").write_text("x")
+    (directory / "notes.txt").write_text("x")
+
+    problems = validate(tmp_path)
+
+    assert codes(problems) == ["W_STALE_TEMP", "W_STRAY_FILE"]
+    assert {problem.severity.value for problem in problems} == {"warning"}
+
+
+def test_a_file_with_broken_front_matter_is_reported_with_its_path(
+    tmp_path: Path,
+) -> None:
+    """A version file that cannot be read becomes an error on that file."""
+    directory = write_prompt(tmp_path)
+    (directory / f"{SECOND}.md").write_text("no front matter here", encoding="utf-8")
+
+    problems = validate(tmp_path)
+
+    assert problems[0].code.value == "E_FRONTMATTER"
+    assert problems[0].path == f"onboarding/{SECOND}.md"
