@@ -1,10 +1,11 @@
 """The checks behind the validate command: a loaded prompt becomes problems."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 from promptverse.changelog import update_changelog
+from promptverse.config import Config
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode
 from promptverse.graph import build_graph, find_cycle, roots
 from promptverse.hashing import compute_hash, normalize_newlines
@@ -549,3 +550,40 @@ def validate_prompt(state: PromptState) -> list[Problem]:
         check_prompt_md,
     )
     return [problem for check in checks for problem in check(state)]
+
+
+def validate_config(config: Config) -> list[Problem]:
+    """Report unknown keys in the config file.
+
+    Args:
+        config: The loaded configuration.
+
+    Returns:
+        A warning for each unknown key, in file order.
+    """
+    return [
+        Problem(
+            None,
+            WarningCode.UNKNOWN_KEY,
+            Severity.WARNING,
+            config.path.name,
+            f"unknown key '{key}'",
+        )
+        for key in config.unknown_keys
+    ]
+
+
+def validate_project(config: Config, states: Sequence[PromptState]) -> list[Problem]:
+    """Validate the config and every prompt.
+
+    Args:
+        config: The loaded configuration.
+        states: The prompts, in the order they should be reported.
+
+    Returns:
+        Config problems first, then each prompt's problems in the order given.
+    """
+    problems = validate_config(config)
+    for state in states:
+        problems.extend(validate_prompt(state))
+    return problems
