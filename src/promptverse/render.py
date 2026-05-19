@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 
-from promptverse.graph import Graph, children
+from promptverse.graph import Graph, build_graph, children
 from promptverse.ids import parse_id
+from promptverse.model import Version
+from promptverse.store import PromptState
 
 TIME_FORMAT = "%Y-%m-%d %H:%M"
 OFFSET_DIGITS = 3
@@ -106,3 +108,49 @@ def tree_order(graph: Graph, glyphs: Glyphs) -> list[tuple[str, str]]:
             continuation = glyphs.space if is_last else glyphs.pipe
             pending.append((kids[index], below + branch, below + continuation))
     return order
+
+
+def _status(version: Version, zone: tzinfo | None) -> str:
+    """Say whether a version is a draft or when it was sealed.
+
+    Args:
+        version: The version to describe.
+        zone: The zone to show the time in, or None for UTC.
+
+    Returns:
+        ``draft`` or ``sealed <time>``.
+    """
+    if version.sealed_at is None:
+        return "draft"
+    return f"sealed {format_id_time(version.sealed_at, zone)}"
+
+
+def render_log(
+    state: PromptState, zone: tzinfo | None = None, glyphs: Glyphs = UNICODE_GLYPHS
+) -> str:
+    """Draw the version tree of a prompt.
+
+    Args:
+        state: The prompt as read from disk.
+        zone: The zone to show times in, or None for UTC.
+        glyphs: The characters to draw with.
+
+    Returns:
+        A header line, a blank line, then one line per version with its ID, type,
+        message and status aligned in columns.
+    """
+    active = state.active or NO_ACTIVE_TEXT
+    header = f"{state.name}   active: {active}"
+    order = tree_order(build_graph(state.versions.values()), glyphs)
+    if not order:
+        return header
+    lefts = []
+    for prefix, version_id in order:
+        version = state.versions[version_id]
+        lefts.append(f"{prefix}{version_id}  [{version.type}] {version.message}")
+    width = max(len(left) for left in lefts)
+    rows = [
+        f"{left.ljust(width)}  {_status(state.versions[version_id], zone)}"
+        for left, (_, version_id) in zip(lefts, order, strict=True)
+    ]
+    return "\n".join([header, "", *rows])
