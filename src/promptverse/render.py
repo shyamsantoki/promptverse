@@ -1,7 +1,9 @@
 """Turning loaded prompts into the text and JSON the read commands print."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 
+from promptverse.graph import Graph, children
 from promptverse.ids import parse_id
 
 TIME_FORMAT = "%Y-%m-%d %H:%M"
@@ -40,3 +42,67 @@ def format_id_time(version_id: str, zone: tzinfo | None = None) -> str:
         The time in the format of ``format_time``.
     """
     return format_time(parse_id(version_id), zone)
+
+
+@dataclass(frozen=True)
+class Glyphs:
+    """The characters that draw the version tree.
+
+    Attributes:
+        branch: The prefix of a child that has later siblings.
+        last: The prefix of the last child.
+        pipe: The continuation under a branch.
+        space: The continuation under the last child.
+        active: The marker for the active version.
+    """
+
+    branch: str
+    last: str
+    pipe: str
+    space: str
+    active: str
+
+
+UNICODE_GLYPHS = Glyphs(
+    "\u251c\u2500\u2500 ", "\u2514\u2500\u2500 ", "\u2502   ", "    ", "\u25c0 active"
+)
+ASCII_GLYPHS = Glyphs("+-- ", "+-- ", "|   ", "    ", "<- active")
+
+NO_ACTIVE_TEXT = "none (run: prompt upgrade)"
+
+
+def tree_order(graph: Graph, glyphs: Glyphs) -> list[tuple[str, str]]:
+    """List the versions in the order the tree is drawn, with their line prefixes.
+
+    Roots come first, and a version whose parent is missing is drawn as a root so
+    that nothing vanishes. Versions caught in a parent cycle have no way in and
+    are left out, which ``validate`` reports. The walk is iterative, so a long
+    chain of versions cannot hit the recursion limit.
+
+    Args:
+        graph: The versions of one prompt.
+        glyphs: The characters to draw with.
+
+    Returns:
+        ``(prefix, version_id)`` pairs, children in ascending ID order.
+    """
+    known = graph.versions
+    tops = sorted(
+        v.id for v in known.values() if v.parent is None or v.parent not in known
+    )
+    order: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    pending = [(version_id, "", "") for version_id in reversed(tops)]
+    while pending:
+        version_id, line, below = pending.pop()
+        if version_id in seen:
+            continue
+        seen.add(version_id)
+        order.append((line, version_id))
+        kids = children(graph, version_id)
+        for index in reversed(range(len(kids))):
+            is_last = index == len(kids) - 1
+            branch = glyphs.last if is_last else glyphs.branch
+            continuation = glyphs.space if is_last else glyphs.pipe
+            pending.append((kids[index], below + branch, below + continuation))
+    return order
