@@ -3,8 +3,18 @@
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from builders import FIRST, SECOND, THIRD, make_version
 
-from promptverse.render import format_id_time, format_time
+from promptverse.graph import build_graph
+from promptverse.ids import format_id
+from promptverse.model import Version
+from promptverse.render import (
+    ASCII_GLYPHS,
+    UNICODE_GLYPHS,
+    format_id_time,
+    format_time,
+    tree_order,
+)
 
 MOMENT = datetime(2025, 11, 30, 19, 2, 34, tzinfo=UTC)
 
@@ -47,3 +57,65 @@ def test_format_id_time_reads_the_time_from_the_id() -> None:
     assert format_id_time("20251130T190234Z", timezone(timedelta(hours=1))) == (
         "2025-11-30 20:02 +01:00"
     )
+
+
+FOURTH = "20251203T090000Z"
+
+
+def forked_tree() -> list[Version]:
+    """Build A with children B and D, and C below B."""
+    return [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, sealed=True),
+        make_version(THIRD, SECOND),
+        make_version(FOURTH, FIRST, sealed=True),
+    ]
+
+
+def test_tree_order_draws_children_in_id_order_with_branch_glyphs() -> None:
+    """Later siblings get a branch, the last child gets a corner, and pipes continue."""
+    order = tree_order(build_graph(forked_tree()), UNICODE_GLYPHS)
+
+    assert order == [
+        ("", FIRST),
+        ("\u251c\u2500\u2500 ", SECOND),
+        ("\u2502   \u2514\u2500\u2500 ", THIRD),
+        ("\u2514\u2500\u2500 ", FOURTH),
+    ]
+
+
+def test_tree_order_can_draw_with_ascii_glyphs() -> None:
+    """The ASCII set uses plus signs and bars."""
+    order = tree_order(build_graph(forked_tree()), ASCII_GLYPHS)
+
+    assert [prefix for prefix, _ in order] == ["", "+-- ", "|   +-- ", "+-- "]
+
+
+def test_tree_order_lists_nothing_for_an_empty_prompt() -> None:
+    """No versions means nothing to draw."""
+    assert tree_order(build_graph([]), UNICODE_GLYPHS) == []
+
+
+def test_tree_order_draws_a_version_with_a_missing_parent_as_a_root() -> None:
+    """An orphan is still shown, so validate's report can be matched to the tree."""
+    graph = build_graph([make_version(FIRST, None), make_version(THIRD, SECOND)])
+
+    assert tree_order(graph, UNICODE_GLYPHS) == [("", FIRST), ("", THIRD)]
+
+
+def test_tree_order_leaves_out_versions_that_only_form_a_cycle() -> None:
+    """A parent loop has no way in, and the loop itself is validate's finding."""
+    graph = build_graph([make_version(FIRST, SECOND), make_version(SECOND, FIRST)])
+
+    assert tree_order(graph, UNICODE_GLYPHS) == []
+
+
+def test_tree_order_handles_a_very_long_chain_without_recursion() -> None:
+    """Three thousand versions in a line would overflow a recursive walk."""
+    start = datetime(2025, 1, 1, tzinfo=UTC)
+    ids = [format_id(start + timedelta(seconds=n)) for n in range(3000)]
+    versions = [make_version(ids[0], None)] + [
+        make_version(child, parent) for parent, child in zip(ids, ids[1:], strict=False)
+    ]
+
+    assert len(tree_order(build_graph(versions), UNICODE_GLYPHS)) == 3000
