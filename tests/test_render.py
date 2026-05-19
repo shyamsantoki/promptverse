@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from builders import FIRST, SECOND, THIRD, make_version
+from builders import FIRST, SECOND, THIRD, make_state, make_version
 
 from promptverse.graph import build_graph
 from promptverse.ids import format_id
@@ -13,6 +13,7 @@ from promptverse.render import (
     UNICODE_GLYPHS,
     format_id_time,
     format_time,
+    render_log,
     tree_order,
 )
 
@@ -119,3 +120,54 @@ def test_tree_order_handles_a_very_long_chain_without_recursion() -> None:
     ]
 
     assert len(tree_order(build_graph(versions), UNICODE_GLYPHS)) == 3000
+
+
+def test_render_log_aligns_the_status_column_across_the_tree() -> None:
+    """The header comes first, then each version with its status in one column."""
+    state = make_state(*forked_tree(), active=SECOND)
+    branch, last, pipe = UNICODE_GLYPHS.branch, UNICODE_GLYPHS.last, UNICODE_GLYPHS.pipe
+    sealed = "sealed 2025-12-04 16:30 UTC"
+
+    assert render_log(state) == "\n".join(
+        [
+            f"onboarding   active: {SECOND}",
+            "",
+            f"{FIRST}  [initial] a change      {sealed}",
+            f"{branch}{SECOND}  [fix] a change      {sealed}",
+            f"{pipe}{last}{THIRD}  [fix] a change  draft",
+            f"{last}{FOURTH}  [fix] a change      {sealed}",
+        ]
+    )
+
+
+def test_render_log_says_how_to_activate_when_nothing_is_active() -> None:
+    """The header explains what to run."""
+    state = make_state(make_version(FIRST, None))
+
+    assert (
+        render_log(state).splitlines()[0]
+        == "onboarding   active: none (run: prompt upgrade)"
+    )
+
+
+def test_render_log_is_only_the_header_for_a_prompt_without_versions() -> None:
+    """There is nothing to draw."""
+    assert render_log(make_state()) == "onboarding   active: none (run: prompt upgrade)"
+
+
+def test_render_log_shows_sealed_times_in_the_given_zone() -> None:
+    """The status column follows the zone, here UTC+01:00."""
+    state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
+
+    rows = render_log(state, zone=timezone(timedelta(hours=1))).splitlines()
+
+    assert rows[2].endswith("sealed 2025-12-04 17:30 +01:00")
+
+
+def test_render_log_can_draw_with_ascii_glyphs() -> None:
+    """The ASCII set replaces the box characters."""
+    state = make_state(*forked_tree(), active=SECOND)
+
+    rows = render_log(state, glyphs=ASCII_GLYPHS).splitlines()
+
+    assert [row[:4] for row in rows[3:]] == ["+-- ", "|   ", "+-- "]
