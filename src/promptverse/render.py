@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 
-from promptverse.graph import Graph, build_graph, children
+from promptverse.graph import Graph, build_graph, children, heads
 from promptverse.ids import parse_id
 from promptverse.model import Version
 from promptverse.store import PromptState
@@ -125,6 +125,32 @@ def _status(version: Version, zone: tzinfo | None) -> str:
     return f"sealed {format_id_time(version.sealed_at, zone)}"
 
 
+def _markers(
+    state: PromptState, version_id: str, head_ids: set[str], glyphs: Glyphs
+) -> str:
+    """Build the markers shown after a version's status.
+
+    Args:
+        state: The prompt as read from disk.
+        version_id: The version the row is for.
+        head_ids: The IDs of every branch tip.
+        glyphs: The characters to draw with, which include the active marker.
+
+    Returns:
+        ``(head)``, ``(tag: a, b)`` and the active marker, in that order, separated
+        by single spaces. Empty if none apply.
+    """
+    parts = []
+    if version_id in head_ids:
+        parts.append("(head)")
+    names = sorted(tag for tag, target in state.tags.items() if target == version_id)
+    if names:
+        parts.append(f"(tag: {', '.join(names)})")
+    if version_id == state.active:
+        parts.append(glyphs.active)
+    return " ".join(parts)
+
+
 def render_log(
     state: PromptState, zone: tzinfo | None = None, glyphs: Glyphs = UNICODE_GLYPHS
 ) -> str:
@@ -141,16 +167,19 @@ def render_log(
     """
     active = state.active or NO_ACTIVE_TEXT
     header = f"{state.name}   active: {active}"
-    order = tree_order(build_graph(state.versions.values()), glyphs)
+    graph = build_graph(state.versions.values())
+    order = tree_order(graph, glyphs)
     if not order:
         return header
+    head_ids = set(heads(graph))
     lefts = []
     for prefix, version_id in order:
         version = state.versions[version_id]
         lefts.append(f"{prefix}{version_id}  [{version.type}] {version.message}")
     width = max(len(left) for left in lefts)
-    rows = [
-        f"{left.ljust(width)}  {_status(state.versions[version_id], zone)}"
-        for left, (_, version_id) in zip(lefts, order, strict=True)
-    ]
+    rows = []
+    for left, (_, version_id) in zip(lefts, order, strict=True):
+        row = f"{left.ljust(width)}  {_status(state.versions[version_id], zone)}"
+        markers = _markers(state, version_id, head_ids, glyphs)
+        rows.append(f"{row}  {markers}" if markers else row)
     return "\n".join([header, "", *rows])
