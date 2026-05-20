@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
+from pathlib import Path
 
 from promptverse.graph import Graph, build_graph, children, heads
 from promptverse.ids import parse_id
 from promptverse.model import Version
-from promptverse.store import PromptState
+from promptverse.plan import show_path
+from promptverse.store import VERSION_SUFFIX, PromptState
 
 TIME_FORMAT = "%Y-%m-%d %H:%M"
 OFFSET_DIGITS = 3
@@ -151,8 +153,31 @@ def _markers(
     return " ".join(parts)
 
 
+def _details(
+    state: PromptState, version_id: str, zone: tzinfo | None, base: Path
+) -> list[str]:
+    """Build the extra cells of ``log --long``.
+
+    Args:
+        state: The prompt as read from disk.
+        version_id: The version the row is for.
+        zone: The zone to show the time in, or None for UTC.
+        base: The folder the file path is shown relative to.
+
+    Returns:
+        The creation time, taken from the ID, and the path of the version file.
+    """
+    path = state.path / f"{version_id}{VERSION_SUFFIX}"
+    return [f"created {format_id_time(version_id, zone)}", show_path(path, base)]
+
+
 def render_log(
-    state: PromptState, zone: tzinfo | None = None, glyphs: Glyphs = UNICODE_GLYPHS
+    state: PromptState,
+    zone: tzinfo | None = None,
+    glyphs: Glyphs = UNICODE_GLYPHS,
+    *,
+    long: bool = False,
+    base: Path | None = None,
 ) -> str:
     """Draw the version tree of a prompt.
 
@@ -160,10 +185,13 @@ def render_log(
         state: The prompt as read from disk.
         zone: The zone to show times in, or None for UTC.
         glyphs: The characters to draw with.
+        long: Whether to add each version's creation time and file path.
+        base: The folder paths are shown relative to. Defaults to the folder that
+            holds the prompt directories.
 
     Returns:
         A header line, a blank line, then one line per version with its ID, type,
-        message and status aligned in columns.
+        message and status aligned in columns, followed by its markers.
     """
     active = state.active or NO_ACTIVE_TEXT
     header = f"{state.name}   active: {active}"
@@ -172,14 +200,19 @@ def render_log(
     if not order:
         return header
     head_ids = set(heads(graph))
-    lefts = []
-    for prefix, version_id in order:
-        version = state.versions[version_id]
-        lefts.append(f"{prefix}{version_id}  [{version.type}] {version.message}")
+    lefts = [
+        f"{prefix}{version_id}  [{state.versions[version_id].type}] "
+        f"{state.versions[version_id].message}"
+        for prefix, version_id in order
+    ]
     width = max(len(left) for left in lefts)
     rows = []
     for left, (_, version_id) in zip(lefts, order, strict=True):
-        row = f"{left.ljust(width)}  {_status(state.versions[version_id], zone)}"
+        cells = [left.ljust(width), _status(state.versions[version_id], zone)]
         markers = _markers(state, version_id, head_ids, glyphs)
-        rows.append(f"{row}  {markers}" if markers else row)
+        if markers:
+            cells.append(markers)
+        if long:
+            cells.extend(_details(state, version_id, zone, base or state.path.parent))
+        rows.append("  ".join(cells))
     return "\n".join([header, "", *rows])
