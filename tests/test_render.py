@@ -133,9 +133,9 @@ def test_render_log_aligns_the_status_column_across_the_tree() -> None:
             f"onboarding   active: {SECOND}",
             "",
             f"{FIRST}  [initial] a change      {sealed}",
-            f"{branch}{SECOND}  [fix] a change      {sealed}",
-            f"{pipe}{last}{THIRD}  [fix] a change  draft",
-            f"{last}{FOURTH}  [fix] a change      {sealed}",
+            f"{branch}{SECOND}  [fix] a change      {sealed}  {UNICODE_GLYPHS.active}",
+            f"{pipe}{last}{THIRD}  [fix] a change  draft  (head)",
+            f"{last}{FOURTH}  [fix] a change      {sealed}  (head)",
         ]
     )
 
@@ -161,7 +161,7 @@ def test_render_log_shows_sealed_times_in_the_given_zone() -> None:
 
     rows = render_log(state, zone=timezone(timedelta(hours=1))).splitlines()
 
-    assert rows[2].endswith("sealed 2025-12-04 17:30 +01:00")
+    assert "sealed 2025-12-04 17:30 +01:00" in rows[2]
 
 
 def test_render_log_can_draw_with_ascii_glyphs() -> None:
@@ -171,3 +171,46 @@ def test_render_log_can_draw_with_ascii_glyphs() -> None:
     rows = render_log(state, glyphs=ASCII_GLYPHS).splitlines()
 
     assert [row[:4] for row in rows[3:]] == ["+-- ", "|   ", "+-- "]
+
+
+def test_render_log_marks_heads_tags_and_the_active_version() -> None:
+    """Each marker sits after the status, in the order head, tag, active."""
+    state = make_state(
+        *forked_tree(), active=SECOND, tags={"prod": SECOND, "stale": FOURTH}
+    )
+
+    rows = render_log(state).splitlines()[2:]
+
+    assert rows[0].endswith("sealed 2025-12-04 16:30 UTC")
+    assert rows[1].endswith("sealed 2025-12-04 16:30 UTC  (tag: prod) \u25c0 active")
+    assert rows[2].endswith("draft  (head)")
+    assert rows[3].endswith("sealed 2025-12-04 16:30 UTC  (head) (tag: stale)")
+
+
+def test_render_log_lists_several_tags_of_one_version_in_alphabetical_order() -> None:
+    """Tags are joined with a comma and sorted."""
+    state = make_state(
+        make_version(FIRST, None, sealed=True), tags={"zeta": FIRST, "alpha": FIRST}
+    )
+
+    assert render_log(state).splitlines()[2].endswith("(head) (tag: alpha, zeta)")
+
+
+def test_render_log_marks_the_active_version_with_the_ascii_arrow() -> None:
+    """The ASCII glyph set has its own marker."""
+    state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
+
+    assert (
+        render_log(state, glyphs=ASCII_GLYPHS)
+        .splitlines()[2]
+        .endswith("(head) <- active")
+    )
+
+
+def test_render_log_marks_every_head_of_a_forked_tree() -> None:
+    """Both branch tips are heads, and inner versions are not."""
+    state = make_state(*forked_tree())
+
+    marked = [row for row in render_log(state).splitlines()[2:] if "(head)" in row]
+
+    assert [THIRD in row or FOURTH in row for row in marked] == [True, True]
