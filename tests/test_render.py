@@ -17,6 +17,7 @@ from promptverse.render import (
     format_id_time,
     format_time,
     log_to_json,
+    render_list,
     render_log,
     render_table,
     summarize,
@@ -391,3 +392,50 @@ def test_render_table_aligns_chosen_columns_to_the_right() -> None:
     table = render_table(["NAME", "COUNT"], [["a", "5"], ["b", "120"]], right={1})
 
     assert table == "NAME  COUNT\na         5\nb       120"
+
+
+def summaries() -> list[PromptSummary]:
+    """Build two summaries, deliberately not in name order."""
+    return [
+        PromptSummary("support", None, 1, 1, 1, FIRST),
+        PromptSummary("onboarding", SECOND, 12, 2, 3, THIRD),
+    ]
+
+
+def table_row(
+    name: str, active: str, versions: str, drafts: str, heads: str, updated: str
+) -> str:
+    """Lay out one list row with the widths the two sample prompts need."""
+    return (
+        f"{name:<10}  {active:<16}  {versions:>8}  {drafts:>6}  {heads:>5}  {updated}"
+    )
+
+
+def test_render_list_sorts_by_name_and_aligns_numbers() -> None:
+    """The columns are padded to the widest cell, and the numbers sit on the right."""
+    expected = [
+        table_row("NAME", "ACTIVE", "VERSIONS", "DRAFTS", "HEADS", "UPDATED"),
+        table_row("onboarding", SECOND, "12", "2", "3", "2025-12-02 14:00 UTC"),
+        table_row("support", "none", "1", "1", "1", "2025-11-30 19:02 UTC"),
+    ]
+
+    assert render_list(summaries()) == "\n".join(expected)
+
+
+def test_render_list_shows_a_dash_for_a_prompt_without_versions() -> None:
+    """An empty prompt has no update time."""
+    row = render_list([PromptSummary("empty", None, 0, 0, 0, None)]).splitlines()[1]
+
+    assert row.split() == ["empty", "none", "0", "0", "0", "-"]
+
+
+def test_render_list_shows_update_times_in_the_given_zone() -> None:
+    """--local applies to the UPDATED column."""
+    row = render_list(summaries(), timezone(timedelta(hours=1))).splitlines()[1]
+
+    assert row.endswith("2025-12-02 15:00 +01:00")
+
+
+def test_render_list_tells_the_user_how_to_add_a_prompt_when_there_are_none() -> None:
+    """An empty project gets a hint, not an empty table."""
+    assert render_list([]) == "No prompts yet. Run: prompt add --name NAME"
