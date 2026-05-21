@@ -15,6 +15,7 @@ from promptverse.render import (
     choose_glyphs,
     format_id_time,
     format_time,
+    log_to_json,
     render_log,
     tree_order,
 )
@@ -274,3 +275,81 @@ def test_choose_glyphs_falls_back_to_ascii_for_other_or_unknown_encodings(
 def test_choose_glyphs_honors_the_ascii_flag_on_a_utf8_terminal() -> None:
     """--ascii wins over a UTF-8 stdout."""
     assert choose_glyphs(True, "utf-8") is ASCII_GLYPHS
+
+
+def test_log_to_json_describes_every_version_in_id_order() -> None:
+    """Each entry carries the facts the text tree shows, in machine form."""
+    state = make_state(*forked_tree(), active=SECOND, tags={"prod": SECOND})
+
+    document = log_to_json(state)
+
+    assert (document["name"], document["active"]) == ("onboarding", SECOND)
+    assert document["versions"] == [
+        {
+            "id": FIRST,
+            "parent": None,
+            "type": "initial",
+            "message": "a change",
+            "sealed": True,
+            "sealed_at": "20251204T163000Z",
+            "tags": [],
+            "is_head": False,
+            "is_active": False,
+            "children": [SECOND, FOURTH],
+        },
+        {
+            "id": SECOND,
+            "parent": FIRST,
+            "type": "fix",
+            "message": "a change",
+            "sealed": True,
+            "sealed_at": "20251204T163000Z",
+            "tags": ["prod"],
+            "is_head": False,
+            "is_active": True,
+            "children": [THIRD],
+        },
+        {
+            "id": THIRD,
+            "parent": SECOND,
+            "type": "fix",
+            "message": "a change",
+            "sealed": False,
+            "sealed_at": None,
+            "tags": [],
+            "is_head": True,
+            "is_active": False,
+            "children": [],
+        },
+        {
+            "id": FOURTH,
+            "parent": FIRST,
+            "type": "fix",
+            "message": "a change",
+            "sealed": True,
+            "sealed_at": "20251204T163000Z",
+            "tags": [],
+            "is_head": True,
+            "is_active": False,
+            "children": [],
+        },
+    ]
+
+
+def test_log_to_json_has_a_null_active_and_no_versions_for_an_empty_prompt() -> None:
+    """Nothing active shows as null, and an empty prompt has an empty list."""
+    assert log_to_json(make_state()) == {
+        "name": "onboarding",
+        "active": None,
+        "versions": [],
+    }
+
+
+def test_log_to_json_lists_several_tags_of_one_version_sorted() -> None:
+    """Tags are sorted like in the text log."""
+    state = make_state(make_version(FIRST, None), tags={"zeta": FIRST, "alpha": FIRST})
+
+    versions = log_to_json(state)["versions"]
+
+    assert isinstance(versions, list)
+    assert versions[0]["tags"] == ["alpha", "zeta"]
