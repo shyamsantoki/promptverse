@@ -12,11 +12,13 @@ from promptverse.model import Version
 from promptverse.render import (
     ASCII_GLYPHS,
     UNICODE_GLYPHS,
+    PromptSummary,
     choose_glyphs,
     format_id_time,
     format_time,
     log_to_json,
     render_log,
+    summarize,
     tree_order,
 )
 
@@ -353,3 +355,24 @@ def test_log_to_json_lists_several_tags_of_one_version_sorted() -> None:
 
     assert isinstance(versions, list)
     assert versions[0]["tags"] == ["alpha", "zeta"]
+
+
+def test_summarize_counts_versions_drafts_and_heads() -> None:
+    """A forked tree with one draft has two heads, one of them the draft."""
+    state = make_state(*forked_tree(), active=SECOND)
+
+    assert summarize(state) == PromptSummary(
+        name="onboarding", active=SECOND, versions=4, drafts=1, heads=2, updated=FOURTH
+    )
+
+
+def test_summarize_an_empty_prompt_has_no_newest_version() -> None:
+    """Nothing loaded means zero counts and no update time."""
+    assert summarize(make_state()) == PromptSummary("onboarding", None, 0, 0, 0, None)
+
+
+def test_summarize_takes_updated_from_the_largest_id_not_the_last_parsed() -> None:
+    """The newest ID wins whatever order the versions came in."""
+    state = make_state(make_version(THIRD, None), make_version(FIRST, THIRD))
+
+    assert summarize(state).updated == THIRD
