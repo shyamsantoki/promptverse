@@ -24,7 +24,9 @@ from promptverse.render import (
     render_list,
     render_log,
     render_table,
+    render_tag_list,
     summarize,
+    tag_list_to_json,
     tree_order,
 )
 
@@ -532,3 +534,42 @@ def test_heads_to_json_describes_each_tip() -> None:
             "active": True,
         },
     ]
+
+
+def test_render_tag_list_shows_tag_version_type_and_message_sorted_by_tag() -> None:
+    """Tags are aligned, and each line says what its version is."""
+    state = make_state(*forked_tree(), tags={"production": SECOND, "qa": FOURTH})
+
+    assert render_tag_list(state) == "\n".join(
+        [
+            f"production  {SECOND}  [fix] a change",
+            f"qa          {FOURTH}  [fix] a change",
+        ]
+    )
+
+
+def test_render_tag_list_flags_a_tag_whose_version_is_missing() -> None:
+    """A stale tag is shown, not hidden."""
+    state = make_state(make_version(FIRST, None), tags={"old": SECOND})
+
+    assert render_tag_list(state) == f"old  {SECOND}  (version missing)"
+
+
+def test_render_tag_list_says_so_when_there_are_no_tags() -> None:
+    """An untagged prompt has nothing to list."""
+    assert render_tag_list(make_state(make_version(FIRST, None))) == "No tags."
+
+
+def test_tag_list_to_json_is_sorted_by_tag() -> None:
+    """The JSON has the tag and the version it points at."""
+    state = make_state(make_version(FIRST, None), tags={"zeta": FIRST, "alpha": SECOND})
+
+    assert tag_list_to_json(state) == [
+        {"tag": "alpha", "version": SECOND},
+        {"tag": "zeta", "version": FIRST},
+    ]
+
+
+def test_tag_list_to_json_is_empty_without_tags() -> None:
+    """No tags is an empty array."""
+    assert tag_list_to_json(make_state()) == []
