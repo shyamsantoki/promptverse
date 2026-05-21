@@ -348,3 +348,29 @@ def render_table(
         ]
         lines.append("  ".join(padded).rstrip())
     return "\n".join(lines)
+
+
+def render_list(summaries: Sequence[PromptSummary], zone: tzinfo | None = None) -> str:
+    """Draw the table printed by ``prompt list``.
+
+    Args:
+        summaries: One summary per prompt, in any order.
+        zone: The zone to show update times in, or None for UTC.
+
+    Returns:
+        A table sorted by name, or a hint to run ``prompt add`` when there are none.
+    """
+    if not summaries:
+        return NO_PROMPTS_TEXT
+    rows = [
+        [
+            summary.name,
+            summary.active or NONE_TEXT,
+            str(summary.versions),
+            str(summary.drafts),
+            str(summary.heads),
+            format_id_time(summary.updated, zone) if summary.updated else BLANK_CELL,
+        ]
+        for summary in sorted(summaries, key=lambda summary: summary.name)
+    ]
+    return render_table(LIST_HEADERS, rows, LIST_NUMBER_COLUMNS)
