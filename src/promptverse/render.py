@@ -1,5 +1,6 @@
 """Turning loaded prompts into the text and JSON the read commands print."""
 
+import codecs
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
@@ -73,6 +74,26 @@ UNICODE_GLYPHS = Glyphs(
 ASCII_GLYPHS = Glyphs("+-- ", "+-- ", "|   ", "    ", "<- active")
 
 NO_ACTIVE_TEXT = "none (run: prompt upgrade)"
+
+
+def choose_glyphs(force_ascii: bool, encoding: str | None) -> Glyphs:
+    """Pick the characters the tree is drawn with.
+
+    Args:
+        force_ascii: True if the user passed ``--ascii``.
+        encoding: The encoding of standard output, which may be None or unknown.
+
+    Returns:
+        The unicode glyphs only when stdout is UTF-8, otherwise the ASCII ones, so
+        the tree never breaks on a terminal that cannot show box characters.
+    """
+    if force_ascii or not encoding:
+        return ASCII_GLYPHS
+    try:
+        is_utf8 = codecs.lookup(encoding).name == "utf-8"
+    except LookupError:
+        return ASCII_GLYPHS
+    return UNICODE_GLYPHS if is_utf8 else ASCII_GLYPHS
 
 
 def tree_order(graph: Graph, glyphs: Glyphs) -> list[tuple[str, str]]:
