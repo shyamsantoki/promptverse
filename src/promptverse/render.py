@@ -273,3 +273,44 @@ def log_to_json(state: PromptState) -> dict[str, object]:
             }
         )
     return {"name": state.name, "active": state.active, "versions": versions}
+
+
+@dataclass(frozen=True)
+class PromptSummary:
+    """One row of ``prompt list``.
+
+    Attributes:
+        name: The prompt name.
+        active: The active version ID, or None.
+        versions: How many versions loaded.
+        drafts: How many of them are drafts.
+        heads: How many branch tips there are.
+        updated: The ID of the newest version, or None for an empty prompt.
+    """
+
+    name: str
+    active: str | None
+    versions: int
+    drafts: int
+    heads: int
+    updated: str | None
+
+
+def summarize(state: PromptState) -> PromptSummary:
+    """Count what ``prompt list`` shows for one prompt.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        The counts, with ``updated`` taken from the newest version ID.
+    """
+    versions = state.versions.values()
+    return PromptSummary(
+        name=state.name,
+        active=state.active,
+        versions=len(state.versions),
+        drafts=sum(1 for version in versions if not version.is_sealed),
+        heads=len(heads(build_graph(versions))),
+        updated=max(state.versions, default=None),
+    )
