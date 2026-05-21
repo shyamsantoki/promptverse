@@ -237,3 +237,39 @@ def render_log(
             cells.extend(_details(state, version_id, zone, base or state.path.parent))
         rows.append("  ".join(cells))
     return "\n".join([header, "", *rows])
+
+
+def log_to_json(state: PromptState) -> dict[str, object]:
+    """Build the ``log --json`` document.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        ``name``, ``active`` and ``versions``. Each version has ``id``, ``parent``
+        (None for a root), ``type``, ``message``, ``sealed``, ``sealed_at``, ``tags``,
+        ``is_head``, ``is_active`` and ``children``. Versions, tags and children are
+        all in ascending order.
+    """
+    graph = build_graph(state.versions.values())
+    versions = []
+    for version_id in sorted(state.versions):
+        version = state.versions[version_id]
+        kids = children(graph, version_id)
+        versions.append(
+            {
+                "id": version_id,
+                "parent": version.parent,
+                "type": version.type,
+                "message": version.message,
+                "sealed": version.is_sealed,
+                "sealed_at": version.sealed_at,
+                "tags": sorted(
+                    tag for tag, target in state.tags.items() if target == version_id
+                ),
+                "is_head": not kids,
+                "is_active": version_id == state.active,
+                "children": list(kids),
+            }
+        )
+    return {"name": state.name, "active": state.active, "versions": versions}
