@@ -12,6 +12,7 @@ from promptverse.model import Version
 from promptverse.render import (
     ASCII_GLYPHS,
     UNICODE_GLYPHS,
+    choose_glyphs,
     format_id_time,
     format_time,
     render_log,
@@ -252,3 +253,24 @@ def test_render_log_without_long_has_no_details() -> None:
     state = make_state(make_version(FIRST, None))
 
     assert "created" not in render_log(state)
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "UTF-8", "utf8", "UTF8", "Utf_8"])
+def test_choose_glyphs_uses_unicode_when_stdout_is_utf8(encoding: str) -> None:
+    """Every spelling of UTF-8 counts."""
+    assert choose_glyphs(False, encoding) is UNICODE_GLYPHS
+
+
+@pytest.mark.parametrize(
+    "encoding", ["ascii", "latin-1", "cp1252", "utf-16", "not-a-codec", "", None]
+)
+def test_choose_glyphs_falls_back_to_ascii_for_other_or_unknown_encodings(
+    encoding: str | None,
+) -> None:
+    """Anything that is not UTF-8, including a missing or unknown encoding, is ASCII."""
+    assert choose_glyphs(False, encoding) is ASCII_GLYPHS
+
+
+def test_choose_glyphs_honors_the_ascii_flag_on_a_utf8_terminal() -> None:
+    """--ascii wins over a UTF-8 stdout."""
+    assert choose_glyphs(True, "utf-8") is ASCII_GLYPHS
