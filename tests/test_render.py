@@ -1,6 +1,7 @@
 """Tests for the text and JSON the read commands print."""
 
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from builders import FIRST, SECOND, THIRD, make_state, make_version
@@ -214,3 +215,40 @@ def test_render_log_marks_every_head_of_a_forked_tree() -> None:
     marked = [row for row in render_log(state).splitlines()[2:] if "(head)" in row]
 
     assert [THIRD in row or FOURTH in row for row in marked] == [True, True]
+
+
+def test_render_log_long_adds_the_creation_time_and_the_file_path() -> None:
+    """--long appends the time from the ID and the path of the version file."""
+    state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
+
+    row = render_log(state, long=True, base=Path("/project/prompts")).splitlines()[2]
+
+    created = "created 2025-11-30 19:02 UTC"
+    assert row.endswith(
+        f"(head) {UNICODE_GLYPHS.active}  {created}  onboarding/{FIRST}.md"
+    )
+
+
+def test_render_log_long_shows_the_creation_time_in_the_given_zone() -> None:
+    """The zone applies to the creation time as well as the sealed time."""
+    state = make_state(make_version(FIRST, None, sealed=True))
+
+    row = render_log(state, timezone(timedelta(hours=1)), long=True).splitlines()[2]
+
+    assert "created 2025-11-30 20:02 +01:00" in row
+
+
+def test_render_log_long_uses_the_prompts_folder_as_the_default_base() -> None:
+    """Without a base, paths start at the prompt directory name."""
+    state = make_state(make_version(FIRST, None))
+
+    assert (
+        render_log(state, long=True).splitlines()[2].endswith(f"onboarding/{FIRST}.md")
+    )
+
+
+def test_render_log_without_long_has_no_details() -> None:
+    """The default output stays short."""
+    state = make_state(make_version(FIRST, None))
+
+    assert "created" not in render_log(state)
