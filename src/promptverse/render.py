@@ -407,3 +407,29 @@ def list_to_json(summaries: Sequence[PromptSummary]) -> list[dict[str, object]]:
         }
         for summary in sorted(summaries, key=lambda summary: summary.name)
     ]
+
+
+NO_VERSIONS_TEXT = "No versions."
+
+
+def render_heads(state: PromptState) -> str:
+    """Draw the list printed by ``prompt heads``.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        One line per branch tip in ascending ID order, with its type and message,
+        whether it is a draft or sealed, and ``(active)`` where it applies.
+    """
+    head_ids = heads(build_graph(state.versions.values()))
+    if not head_ids:
+        return NO_VERSIONS_TEXT
+    lefts = [_label(state.versions[version_id]) for version_id in head_ids]
+    width = max(len(left) for left in lefts)
+    lines = []
+    for left, version_id in zip(lefts, head_ids, strict=True):
+        status = "sealed" if state.versions[version_id].is_sealed else "draft"
+        marker = " (active)" if version_id == state.active else ""
+        lines.append(f"{left.ljust(width)}  {status}{marker}")
+    return "\n".join(lines)
