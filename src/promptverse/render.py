@@ -134,6 +134,18 @@ def tree_order(graph: Graph, glyphs: Glyphs) -> list[tuple[str, str]]:
     return order
 
 
+def _label(version: Version) -> str:
+    """Write the part of a row that names a version.
+
+    Args:
+        version: The version to describe.
+
+    Returns:
+        ``<id>  [<type>] <message>``.
+    """
+    return f"{version.id}  [{version.type}] {version.message}"
+
+
 def _status(version: Version, zone: tzinfo | None) -> str:
     """Say whether a version is a draft or when it was sealed.
 
@@ -223,9 +235,7 @@ def render_log(
         return header
     head_ids = set(heads(graph))
     lefts = [
-        f"{prefix}{version_id}  [{state.versions[version_id].type}] "
-        f"{state.versions[version_id].message}"
-        for prefix, version_id in order
+        f"{prefix}{_label(state.versions[version_id])}" for prefix, version_id in order
     ]
     width = max(len(left) for left in lefts)
     rows = []
