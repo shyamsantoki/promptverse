@@ -16,6 +16,7 @@ from promptverse.render import (
     choose_glyphs,
     format_id_time,
     format_time,
+    list_to_json,
     log_to_json,
     render_list,
     render_log,
@@ -439,3 +440,30 @@ def test_render_list_shows_update_times_in_the_given_zone() -> None:
 def test_render_list_tells_the_user_how_to_add_a_prompt_when_there_are_none() -> None:
     """An empty project gets a hint, not an empty table."""
     assert render_list([]) == "No prompts yet. Run: prompt add --name NAME"
+
+
+def test_list_to_json_sorts_by_name_and_keeps_the_updated_id() -> None:
+    """The JSON mirrors the table, with the raw version ID in place of a time."""
+    assert list_to_json(summaries()) == [
+        {
+            "name": "onboarding",
+            "active": SECOND,
+            "versions": 12,
+            "drafts": 2,
+            "heads": 3,
+            "updated": THIRD,
+        },
+        {
+            "name": "support",
+            "active": None,
+            "versions": 1,
+            "drafts": 1,
+            "heads": 1,
+            "updated": FIRST,
+        },
+    ]
+
+
+def test_list_to_json_is_an_empty_array_without_prompts() -> None:
+    """No prompts is an empty list."""
+    assert list_to_json([]) == []
