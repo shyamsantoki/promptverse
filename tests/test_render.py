@@ -1,5 +1,6 @@
 """Tests for the text and JSON the read commands print."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from promptverse.render import (
     format_time,
     list_to_json,
     log_to_json,
+    render_heads,
     render_list,
     render_log,
     render_table,
@@ -467,3 +469,41 @@ def test_list_to_json_sorts_by_name_and_keeps_the_updated_id() -> None:
 def test_list_to_json_is_an_empty_array_without_prompts() -> None:
     """No prompts is an empty list."""
     assert list_to_json([]) == []
+
+
+def test_render_heads_lists_branch_tips_with_status_and_the_active_marker() -> None:
+    """The draft and the sealed tip both show, and the active one is marked."""
+    state = make_state(*forked_tree(), active=FOURTH)
+
+    assert render_heads(state) == "\n".join(
+        [
+            f"{THIRD}  [fix] a change  draft",
+            f"{FOURTH}  [fix] a change  sealed (active)",
+        ]
+    )
+
+
+def test_render_heads_lines_up_the_status_column() -> None:
+    """A longer message on one tip pushes the status of the other along."""
+    wordy = replace(make_version(THIRD, FIRST), message="a much longer message")
+    state = make_state(
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, sealed=True),
+        wordy,
+    )
+
+    first, second = render_heads(state).splitlines()
+
+    assert first.index("sealed") == second.index("draft")
+
+
+def test_render_heads_is_one_line_for_a_single_version_prompt() -> None:
+    """A new prompt has its root as the only head."""
+    assert render_heads(make_state(make_version(FIRST, None))) == (
+        f"{FIRST}  [initial] a change  draft"
+    )
+
+
+def test_render_heads_says_so_when_there_are_no_versions() -> None:
+    """An empty prompt has no tips."""
+    assert render_heads(make_state()) == "No versions."
