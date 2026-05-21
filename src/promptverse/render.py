@@ -433,3 +433,30 @@ def render_heads(state: PromptState) -> str:
         marker = " (active)" if version_id == state.active else ""
         lines.append(f"{left.ljust(width)}  {status}{marker}")
     return "\n".join(lines)
+
+
+def heads_to_json(state: PromptState) -> list[dict[str, object]]:
+    """Build the ``heads --json`` document.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        An entry per branch tip in ascending ID order, with ``id``, ``type``,
+        ``message``, ``sealed``, ``sealed_at`` and ``active``.
+    """
+    tips = (
+        state.versions[version_id]
+        for version_id in heads(build_graph(state.versions.values()))
+    )
+    return [
+        {
+            "id": version.id,
+            "type": version.type,
+            "message": version.message,
+            "sealed": version.is_sealed,
+            "sealed_at": version.sealed_at,
+            "active": version.id == state.active,
+        }
+        for version in tips
+    ]
