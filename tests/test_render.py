@@ -17,6 +17,7 @@ from promptverse.render import (
     choose_glyphs,
     format_id_time,
     format_time,
+    heads_to_json,
     list_to_json,
     log_to_json,
     render_heads,
@@ -507,3 +508,27 @@ def test_render_heads_is_one_line_for_a_single_version_prompt() -> None:
 def test_render_heads_says_so_when_there_are_no_versions() -> None:
     """An empty prompt has no tips."""
     assert render_heads(make_state()) == "No versions."
+
+
+def test_heads_to_json_describes_each_tip() -> None:
+    """The JSON carries the same facts as the lines."""
+    state = make_state(*forked_tree(), active=FOURTH)
+
+    assert heads_to_json(state) == [
+        {
+            "id": THIRD,
+            "type": "fix",
+            "message": "a change",
+            "sealed": False,
+            "sealed_at": None,
+            "active": False,
+        },
+        {
+            "id": FOURTH,
+            "type": "fix",
+            "message": "a change",
+            "sealed": True,
+            "sealed_at": "20251204T163000Z",
+            "active": True,
+        },
+    ]
