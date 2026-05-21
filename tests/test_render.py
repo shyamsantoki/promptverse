@@ -18,6 +18,7 @@ from promptverse.render import (
     format_time,
     log_to_json,
     render_log,
+    render_table,
     summarize,
     tree_order,
 )
@@ -376,3 +377,17 @@ def test_summarize_takes_updated_from_the_largest_id_not_the_last_parsed() -> No
     state = make_state(make_version(THIRD, None), make_version(FIRST, THIRD))
 
     assert summarize(state).updated == THIRD
+
+
+def test_render_table_pads_columns_and_trims_trailing_spaces() -> None:
+    """Cells line up, and the last column leaves no trailing blanks."""
+    table = render_table(["NAME", "N"], [["alpha", "1"], ["b", "22"]])
+
+    assert table == "NAME   N\nalpha  1\nb      22"
+
+
+def test_render_table_aligns_chosen_columns_to_the_right() -> None:
+    """Numbers line up on their last digit."""
+    table = render_table(["NAME", "COUNT"], [["a", "5"], ["b", "120"]], right={1})
+
+    assert table == "NAME  COUNT\na         5\nb       120"
