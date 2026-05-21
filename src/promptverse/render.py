@@ -1,6 +1,7 @@
 """Turning loaded prompts into the text and JSON the read commands print."""
 
 import codecs
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
@@ -314,3 +315,36 @@ def summarize(state: PromptState) -> PromptSummary:
         heads=len(heads(build_graph(versions))),
         updated=max(state.versions, default=None),
     )
+
+
+LIST_HEADERS = ("NAME", "ACTIVE", "VERSIONS", "DRAFTS", "HEADS", "UPDATED")
+LIST_NUMBER_COLUMNS = frozenset({2, 3, 4})
+NO_PROMPTS_TEXT = "No prompts yet. Run: prompt add --name NAME"
+NONE_TEXT = "none"
+BLANK_CELL = "-"
+
+
+def render_table(
+    headers: Sequence[str], rows: Sequence[Sequence[str]], right: Collection[int] = ()
+) -> str:
+    """Lay out rows in columns separated by two spaces.
+
+    Args:
+        headers: The column titles.
+        rows: The cells of each row, as many per row as there are headers.
+        right: Indexes of the columns to align to the right.
+
+    Returns:
+        The header line and one line per row, with no trailing spaces.
+    """
+    widths = [
+        max(len(cell) for cell in column) for column in zip(headers, *rows, strict=True)
+    ]
+    lines = []
+    for cells in (headers, *rows):
+        padded = [
+            cell.rjust(width) if index in right else cell.ljust(width)
+            for index, (cell, width) in enumerate(zip(cells, widths, strict=True))
+        ]
+        lines.append("  ".join(padded).rstrip())
+    return "\n".join(lines)
