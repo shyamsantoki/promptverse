@@ -460,3 +460,42 @@ def heads_to_json(state: PromptState) -> list[dict[str, object]]:
         }
         for version in tips
     ]
+
+
+NO_TAGS_TEXT = "No tags."
+MISSING_VERSION_TEXT = "(version missing)"
+
+
+def render_tag_list(state: PromptState) -> str:
+    """Draw the list printed by ``prompt tag list``.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        One line per tag, sorted by tag, with the version ID and the version's type
+        and message. A tag whose version does not exist says so.
+    """
+    if not state.tags:
+        return NO_TAGS_TEXT
+    width = max(len(tag) for tag in state.tags)
+    lines = []
+    for tag in sorted(state.tags):
+        version = state.versions.get(state.tags[tag])
+        detail = (
+            f"[{version.type}] {version.message}" if version else MISSING_VERSION_TEXT
+        )
+        lines.append(f"{tag.ljust(width)}  {state.tags[tag]}  {detail}")
+    return "\n".join(lines)
+
+
+def tag_list_to_json(state: PromptState) -> list[dict[str, str]]:
+    """Build the ``tag list --json`` document.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        An entry per tag sorted by tag, with ``tag`` and ``version``.
+    """
+    return [{"tag": tag, "version": state.tags[tag]} for tag in sorted(state.tags)]
