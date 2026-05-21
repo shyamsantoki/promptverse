@@ -374,3 +374,26 @@ def render_list(summaries: Sequence[PromptSummary], zone: tzinfo | None = None) 
         for summary in sorted(summaries, key=lambda summary: summary.name)
     ]
     return render_table(LIST_HEADERS, rows, LIST_NUMBER_COLUMNS)
+
+
+def list_to_json(summaries: Sequence[PromptSummary]) -> list[dict[str, object]]:
+    """Build the ``list --json`` document.
+
+    Args:
+        summaries: One summary per prompt, in any order.
+
+    Returns:
+        An entry per prompt sorted by name, with ``name``, ``active``, ``versions``,
+        ``drafts``, ``heads`` and ``updated``, which is a version ID or None.
+    """
+    return [
+        {
+            "name": summary.name,
+            "active": summary.active,
+            "versions": summary.versions,
+            "drafts": summary.drafts,
+            "heads": summary.heads,
+            "updated": summary.updated,
+        }
+        for summary in sorted(summaries, key=lambda summary: summary.name)
+    ]
