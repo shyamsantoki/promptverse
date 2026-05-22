@@ -1,6 +1,8 @@
 """Turning loaded prompts into the text and JSON the read commands print."""
 
 import codecs
+import difflib
+import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
@@ -499,3 +501,39 @@ def tag_list_to_json(state: PromptState) -> list[dict[str, str]]:
         An entry per tag sorted by tag, with ``tag`` and ``version``.
     """
     return [{"tag": tag, "version": state.tags[tag]} for tag in sorted(state.tags)]
+
+
+DIFF_CONTEXT = 3
+NO_NEWLINE_MARK = "\\ No newline at end of file"
+
+# Only a line feed ends a line. str.splitlines would also split on form feeds and
+# other separators that can legitimately appear inside a prompt.
+LINE_PATTERN = re.compile(r"[^\n]*\n|[^\n]+")
+
+
+def body_diff(old: Version, new: Version) -> list[str]:
+    """Compare two bodies as a unified diff with three lines of context.
+
+    Args:
+        old: The version the diff starts from.
+        new: The version the diff goes to.
+
+    Returns:
+        The diff lines without line feeds, starting with ``--- a/<id>`` and
+        ``+++ b/<id>``. A body that does not end in a newline is flagged the way
+        git does. Empty when the bodies are equal.
+    """
+    raw = difflib.unified_diff(
+        LINE_PATTERN.findall(old.body),
+        LINE_PATTERN.findall(new.body),
+        fromfile=f"a/{old.id}",
+        tofile=f"b/{new.id}",
+        n=DIFF_CONTEXT,
+    )
+    lines: list[str] = []
+    for line in raw:
+        if line.endswith("\n"):
+            lines.append(line[:-1])
+        else:
+            lines.extend([line, NO_NEWLINE_MARK])
+    return lines
