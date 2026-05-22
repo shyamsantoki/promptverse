@@ -16,6 +16,7 @@ from promptverse.render import (
     PromptSummary,
     body_diff,
     choose_glyphs,
+    config_changes,
     format_id_time,
     format_time,
     heads_to_json,
@@ -642,3 +643,49 @@ def test_body_diff_does_not_split_lines_on_form_feeds() -> None:
     shown = body_diff(*versions_with_bodies("a\x0cb\n", "a\x0cc\n"))
 
     assert shown[3:] == ["-a\x0cb", "+a\x0cc"]
+
+
+def test_config_changes_lists_changed_added_and_removed_keys_sorted_by_key() -> None:
+    """Each kind of change has its own sign."""
+    old = {"temperature": 0.2, "seed": 1, "model": "gpt-4o"}
+    new = {"temperature": 0.4, "max_tokens": 1024, "model": "gpt-4o"}
+
+    assert config_changes(old, new) == [
+        "+ max_tokens: 1024",
+        "- seed: 1",
+        "~ temperature: 0.2 -> 0.4",
+    ]
+
+
+def test_config_changes_writes_values_as_json() -> None:
+    """Strings are quoted and lists keep their shape."""
+    old = {"model": "gpt-4o", "stop": ["a"]}
+    new = {"model": "gpt-4o-mini", "stop": ["a", "b"]}
+
+    assert config_changes(old, new) == [
+        '~ model: "gpt-4o" -> "gpt-4o-mini"',
+        '~ stop: ["a"] -> ["a", "b"]',
+    ]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (None, None),
+        (None, {}),
+        ({}, None),
+        ({"a": 1}, {"a": 1}),
+        ({"a": 1, "b": 2}, {"b": 2, "a": 1}),
+    ],
+)
+def test_config_changes_is_empty_when_nothing_changed(
+    old: dict[str, object] | None, new: dict[str, object] | None
+) -> None:
+    """Missing and empty configs are the same, and key order does not matter."""
+    assert config_changes(old, new) == []
+
+
+def test_config_changes_tells_apart_values_that_python_treats_as_equal() -> None:
+    """1, 1.0 and true hash differently, so they are different changes."""
+    assert config_changes({"a": 1}, {"a": True}) == ["~ a: 1 -> true"]
+    assert config_changes({"a": 1}, {"a": 1.0}) == ["~ a: 1 -> 1.0"]
