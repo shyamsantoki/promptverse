@@ -12,10 +12,17 @@ from promptverse.ids import format_id
 from promptverse.model import Version
 from promptverse.render import (
     ASCII_GLYPHS,
+    BOLD,
+    CYAN,
+    GREEN,
+    RED,
+    RESET,
     UNICODE_GLYPHS,
+    YELLOW,
     PromptSummary,
     body_diff,
     choose_glyphs,
+    colorize,
     config_changes,
     format_id_time,
     format_time,
@@ -689,3 +696,33 @@ def test_config_changes_tells_apart_values_that_python_treats_as_equal() -> None
     """1, 1.0 and true hash differently, so they are different changes."""
     assert config_changes({"a": 1}, {"a": True}) == ["~ a: 1 -> true"]
     assert config_changes({"a": 1}, {"a": 1.0}) == ["~ a: 1 -> 1.0"]
+
+
+@pytest.mark.parametrize(
+    ("line", "color"),
+    [
+        ("+added", GREEN),
+        ("-removed", RED),
+        ("@@ -1 +1 @@", CYAN),
+        ("~ temperature: 0.2 -> 0.4", YELLOW),
+        ("+ max_tokens: 1024", GREEN),
+        ("- seed: 1", RED),
+    ],
+)
+def test_colorize_wraps_changed_lines_in_their_color(line: str, color: str) -> None:
+    """Additions are green, removals red, hunks cyan and changed keys yellow."""
+    assert colorize(line) == f"{color}{line}{RESET}"
+
+
+@pytest.mark.parametrize("line", ["--- a/x", "+++ b/y"])
+def test_colorize_makes_the_file_headers_bold_not_red_or_green(line: str) -> None:
+    """The two header lines start like a removal and an addition but are not."""
+    assert colorize(line) == f"{BOLD}{line}{RESET}"
+
+
+@pytest.mark.parametrize(
+    "line", [" context", "", "\\ No newline at end of file", "from: x"]
+)
+def test_colorize_leaves_context_and_other_lines_alone(line: str) -> None:
+    """Only lines that carry a change are colored."""
+    assert colorize(line) == line
