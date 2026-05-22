@@ -37,6 +37,7 @@ from promptverse.render import (
     summarize,
     tag_list_to_json,
     tree_order,
+    versions_differ,
 )
 
 MOMENT = datetime(2025, 11, 30, 19, 2, 34, tzinfo=UTC)
@@ -726,3 +727,21 @@ def test_colorize_makes_the_file_headers_bold_not_red_or_green(line: str) -> Non
 def test_colorize_leaves_context_and_other_lines_alone(line: str) -> None:
     """Only lines that carry a change are colored."""
     assert colorize(line) == line
+
+
+def test_versions_differ_is_false_for_the_same_body_and_config() -> None:
+    """Message and ID do not count, only body and config."""
+    old = make_version(FIRST, None, config={"a": 1})
+    new = replace(make_version(SECOND, FIRST, config={"a": 1}), message="other")
+
+    assert versions_differ(old, new) is False
+
+
+def test_versions_differ_is_true_for_a_changed_body_or_config() -> None:
+    """Either one is enough."""
+    base = make_version(FIRST, None, config={"a": 1})
+
+    assert versions_differ(
+        base, make_version(SECOND, FIRST, body="x\n", config={"a": 1})
+    )
+    assert versions_differ(base, make_version(SECOND, FIRST, config={"a": 2}))
