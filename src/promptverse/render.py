@@ -579,3 +579,30 @@ def config_changes(
                 f"~ {key}: {_show_value(before[key])} -> {_show_value(after[key])}"
             )
     return lines
+
+
+RESET = "\x1b[0m"
+BOLD = "\x1b[1m"
+RED = "\x1b[31m"
+GREEN = "\x1b[32m"
+YELLOW = "\x1b[33m"
+CYAN = "\x1b[36m"
+FILE_HEADERS = ("--- ", "+++ ")
+
+
+def colorize(line: str) -> str:
+    """Color one line of a diff the way git does.
+
+    Args:
+        line: A line of the body diff or of the config changes, without a newline.
+
+    Returns:
+        The line wrapped in ANSI codes: bold for the ``---`` and ``+++`` headers,
+        cyan for ``@@`` hunks, green for additions, red for removals and yellow for
+        changed config keys. Other lines are returned as they are.
+    """
+    if line.startswith(FILE_HEADERS):
+        return f"{BOLD}{line}{RESET}"
+    colors = {"@": CYAN, "+": GREEN, "-": RED, "~": YELLOW}
+    color = colors.get(line[:1])
+    return f"{color}{line}{RESET}" if color else line
