@@ -2,8 +2,9 @@
 
 import codecs
 import difflib
+import json
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
@@ -536,4 +537,45 @@ def body_diff(old: Version, new: Version) -> list[str]:
             lines.append(line[:-1])
         else:
             lines.extend([line, NO_NEWLINE_MARK])
+    return lines
+
+
+def _show_value(value: object) -> str:
+    """Write a config value as JSON, so strings are quoted and numbers are not.
+
+    Args:
+        value: A JSON compatible value.
+
+    Returns:
+        The JSON text of the value.
+    """
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def config_changes(
+    old: Mapping[str, object] | None, new: Mapping[str, object] | None
+) -> list[str]:
+    """List how the config changed, one line per top-level key.
+
+    Values are compared as JSON, so ``1`` and ``true`` are different.
+
+    Args:
+        old: The earlier config, or None for none.
+        new: The later config, or None for none.
+
+    Returns:
+        Lines like ``~ temperature: 0.2 -> 0.4``, ``+ max_tokens: 1024`` and
+        ``- seed: 1``, sorted by key. Empty when nothing changed.
+    """
+    before, after = old or {}, new or {}
+    lines = []
+    for key in sorted(before.keys() | after.keys()):
+        if key not in before:
+            lines.append(f"+ {key}: {_show_value(after[key])}")
+        elif key not in after:
+            lines.append(f"- {key}: {_show_value(before[key])}")
+        elif _show_value(before[key]) != _show_value(after[key]):
+            lines.append(
+                f"~ {key}: {_show_value(before[key])} -> {_show_value(after[key])}"
+            )
     return lines
