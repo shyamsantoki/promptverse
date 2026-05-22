@@ -14,6 +14,7 @@ from promptverse.render import (
     ASCII_GLYPHS,
     UNICODE_GLYPHS,
     PromptSummary,
+    body_diff,
     choose_glyphs,
     format_id_time,
     format_time,
@@ -573,3 +574,71 @@ def test_tag_list_to_json_is_sorted_by_tag() -> None:
 def test_tag_list_to_json_is_empty_without_tags() -> None:
     """No tags is an empty array."""
     assert tag_list_to_json(make_state()) == []
+
+
+def versions_with_bodies(old_body: str, new_body: str) -> tuple[Version, Version]:
+    """Build two versions that differ only in their bodies."""
+    old = make_version(FIRST, None, body=old_body)
+    return old, make_version(SECOND, FIRST, body=new_body)
+
+
+def test_body_diff_is_empty_for_equal_bodies() -> None:
+    """Nothing differs, so there are no lines."""
+    old, new = versions_with_bodies("same\n", "same\n")
+
+    assert body_diff(old, new) == []
+
+
+def test_body_diff_shows_a_unified_diff_with_the_version_ids_as_labels() -> None:
+    """The labels are a/<id> and b/<id>, and the changed line has both signs."""
+    old, new = versions_with_bodies("one\ntwo\nthree\n", "one\n2\nthree\n")
+
+    assert body_diff(old, new) == [
+        f"--- a/{FIRST}",
+        f"+++ b/{SECOND}",
+        "@@ -1,3 +1,3 @@",
+        " one",
+        "-two",
+        "+2",
+        " three",
+    ]
+
+
+def test_body_diff_keeps_three_lines_of_context() -> None:
+    """A change in a long body shows three lines either side, and no more."""
+    lines = [f"line {n}" for n in range(1, 11)]
+    old_body = "\n".join(lines) + "\n"
+    new_body = old_body.replace("line 5\n", "changed\n")
+
+    shown = body_diff(*versions_with_bodies(old_body, new_body))
+
+    assert shown[2:] == [
+        "@@ -2,7 +2,7 @@",
+        " line 2",
+        " line 3",
+        " line 4",
+        "-line 5",
+        "+changed",
+        " line 6",
+        " line 7",
+        " line 8",
+    ]
+
+
+def test_body_diff_flags_a_missing_final_newline_like_git() -> None:
+    """A body without a trailing newline gets the marker after its last line."""
+    shown = body_diff(*versions_with_bodies("text\n", "text"))
+
+    assert shown[2:] == [
+        "@@ -1 +1 @@",
+        "-text",
+        "+text",
+        "\\ No newline at end of file",
+    ]
+
+
+def test_body_diff_does_not_split_lines_on_form_feeds() -> None:
+    """Only a line feed ends a line, so a form feed inside a line stays inside it."""
+    shown = body_diff(*versions_with_bodies("a\x0cb\n", "a\x0cc\n"))
+
+    assert shown[3:] == ["-a\x0cb", "+a\x0cc"]
