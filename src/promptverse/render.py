@@ -606,3 +606,17 @@ def colorize(line: str) -> str:
     colors = {"@": CYAN, "+": GREEN, "-": RED, "~": YELLOW}
     color = colors.get(line[:1])
     return f"{color}{line}{RESET}" if color else line
+
+
+def versions_differ(old: Version, new: Version) -> bool:
+    """Tell whether two versions differ in body or config.
+
+    Args:
+        old: The version the comparison starts from.
+        new: The version it goes to.
+
+    Returns:
+        True if the bodies differ or any config key changed. This is what
+        ``--exit-code`` turns into the exit status.
+    """
+    return bool(body_diff(old, new)) or bool(config_changes(old.config, new.config))
