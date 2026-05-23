@@ -121,11 +121,37 @@ def _fold_parts(relative: PurePath) -> list[str] | None:
     return parts
 
 
-def _read_dir(data: Mapping[str, object], root: Path, label: str) -> Path:
-    """Read the required ``dir`` key and join it to the project root.
+def resolve_dir(value: str, root: Path, label: str) -> Path:
+    """Join a ``dir`` value to the project root and keep it inside.
 
     The check looks at the text of the path only, so ``a/../b`` is fine and
     ``../x`` is not. Symlinks are handled later, when files are opened.
+
+    Args:
+        value: The path as written in the config or on the command line.
+        root: The folder that holds the config file.
+        label: The config file name, used in error messages.
+
+    Returns:
+        The prompts directory, with ``.`` and ``..`` parts folded away.
+
+    Raises:
+        PromptverseError: With ``E_DIR_OUTSIDE_PROJECT`` if the path is absolute or
+            climbs out of the root.
+    """
+    relative = PurePath(value)
+    parts = None if relative.is_absolute() or relative.drive else _fold_parts(relative)
+    if parts is None:
+        raise PromptverseError(
+            ErrorCode.DIR_OUTSIDE_PROJECT,
+            f"{label}: dir '{value}' is outside the project",
+            ["use a relative path inside the folder that holds the config file"],
+        )
+    return root.joinpath(*parts)
+
+
+def _read_dir(data: Mapping[str, object], root: Path, label: str) -> Path:
+    """Read the required ``dir`` key and join it to the project root.
 
     Args:
         data: The config table.
@@ -133,7 +159,7 @@ def _read_dir(data: Mapping[str, object], root: Path, label: str) -> Path:
         label: The config file name, used in error messages.
 
     Returns:
-        The prompts directory, with ``.`` and ``..`` parts folded away.
+        The prompts directory.
 
     Raises:
         PromptverseError: With ``E_FIELD`` if it is missing, not text or empty, or
@@ -144,15 +170,7 @@ def _read_dir(data: Mapping[str, object], root: Path, label: str) -> Path:
     value = data["dir"]
     if not isinstance(value, str) or not value.strip():
         raise _key_error(label, "dir", "must be a non-empty path")
-    relative = PurePath(value)
-    parts = None if relative.is_absolute() or relative.drive else _fold_parts(relative)
-    if parts is None:
-        raise PromptverseError(
-            ErrorCode.DIR_OUTSIDE_PROJECT,
-            f"{label}: dir '{value}' is outside the project",
-            ["use a relative path inside the folder that holds the config file"],
-        )
-    return root.joinpath(*parts)
+    return resolve_dir(value, root, label)
 
 
 def _read_types(data: Mapping[str, object], label: str) -> tuple[str, ...]:
