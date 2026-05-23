@@ -620,3 +620,36 @@ def versions_differ(old: Version, new: Version) -> bool:
         ``--exit-code`` turns into the exit status.
     """
     return bool(body_diff(old, new)) or bool(config_changes(old.config, new.config))
+
+
+NO_DIFFERENCES_TEXT = "No differences."
+
+
+def render_diff(old: Version, new: Version, color: bool = False) -> str:
+    """Draw the output of ``prompt diff``.
+
+    Args:
+        old: The version the diff starts from.
+        new: The version it goes to.
+        color: Whether to color the diff and the config changes.
+
+    Returns:
+        Two header lines naming the versions, a blank line, the unified diff of the
+        bodies if they differ, and a block of config changes if those differ. The
+        text is ``No differences.`` after the headers when nothing differs.
+    """
+    lines = [
+        f"from: {old.id} [{old.type}] {old.message}",
+        f"to: {new.id} [{new.type}] {new.message}",
+        "",
+    ]
+    sections = [body_diff(old, new), config_changes(old.config, new.config)]
+    shown = [section for section in sections if section]
+    if not shown:
+        return "\n".join([*lines, NO_DIFFERENCES_TEXT])
+    paint = colorize if color else str
+    for index, section in enumerate(shown):
+        if index:
+            lines.append("")
+        lines.extend(paint(line) for line in section)
+    return "\n".join(lines)
