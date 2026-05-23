@@ -1,5 +1,6 @@
 """Tests for the text and JSON the read commands print."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -29,6 +30,7 @@ from promptverse.render import (
     heads_to_json,
     list_to_json,
     log_to_json,
+    render_diff,
     render_heads,
     render_list,
     render_log,
@@ -745,3 +747,75 @@ def test_versions_differ_is_true_for_a_changed_body_or_config() -> None:
         base, make_version(SECOND, FIRST, body="x\n", config={"a": 1})
     )
     assert versions_differ(base, make_version(SECOND, FIRST, config={"a": 2}))
+
+
+BASE_BODY = "one\ntwo\n"
+BASE_CONFIG = {"temperature": 0.2}
+
+
+def two_versions(
+    body: str = BASE_BODY, config: Mapping[str, object] = BASE_CONFIG
+) -> tuple[Version, Version]:
+    """Build a parent and a child that carry the given body and config."""
+    old = make_version(FIRST, None, body=BASE_BODY, config=BASE_CONFIG)
+    return old, make_version(SECOND, FIRST, body=body, config=config)
+
+
+def test_render_diff_shows_headers_the_body_diff_and_the_config_block() -> None:
+    """Sections are separated by blank lines."""
+    old, new = two_versions(body="one\n2\n", config={"temperature": 0.4})
+
+    assert render_diff(old, new) == "\n".join(
+        [
+            f"from: {FIRST} [initial] a change",
+            f"to: {SECOND} [fix] a change",
+            "",
+            f"--- a/{FIRST}",
+            f"+++ b/{SECOND}",
+            "@@ -1,2 +1,2 @@",
+            " one",
+            "-two",
+            "+2",
+            "",
+            "~ temperature: 0.2 -> 0.4",
+        ]
+    )
+
+
+def test_render_diff_shows_only_the_config_block_when_the_bodies_match() -> None:
+    """No empty diff section is printed."""
+    old, new = two_versions(config={"temperature": 0.4})
+
+    assert render_diff(old, new).splitlines()[2:] == ["", "~ temperature: 0.2 -> 0.4"]
+
+
+def test_render_diff_says_no_differences_when_nothing_changed() -> None:
+    """The two headers stay, followed by the plain statement."""
+    old, new = two_versions()
+
+    assert render_diff(old, new) == "\n".join(
+        [
+            f"from: {FIRST} [initial] a change",
+            f"to: {SECOND} [fix] a change",
+            "",
+            "No differences.",
+        ]
+    )
+
+
+def test_render_diff_can_color_the_diff_but_not_the_headers() -> None:
+    """With color on, change lines are wrapped and the from and to lines are not."""
+    old, new = two_versions(body="one\n2\n")
+
+    lines = render_diff(old, new, color=True).splitlines()
+
+    assert lines[0].startswith("from: ")
+    assert f"{RED}-two{RESET}" in lines
+    assert f"{GREEN}+2{RESET}" in lines
+
+
+def test_render_diff_without_color_has_no_escape_codes() -> None:
+    """Plain output is safe to pipe into other tools."""
+    old, new = two_versions(body="one\n2\n", config={"temperature": 0.4})
+
+    assert "\x1b" not in render_diff(old, new)
