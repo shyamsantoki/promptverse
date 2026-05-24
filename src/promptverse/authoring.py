@@ -1,0 +1,55 @@
+"""Building the plans for the commands that create and change prompts."""
+
+from pathlib import Path
+
+from promptverse.config import CONFIG_FILE, render_config, resolve_dir
+from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.plan import MakeDir, Plan, WriteFile
+
+INIT_LABEL = "init"
+
+
+def plan_init(
+    root: Path, directory: str, *, config_exists: bool, dir_exists: bool, force: bool
+) -> Plan:
+    """Plan the files and folder that ``prompt init`` creates.
+
+    Args:
+        root: The project root, which is the current directory.
+        directory: The ``--dir`` value, relative to the root.
+        config_exists: Whether ``prompts.toml`` already exists in the root.
+        dir_exists: Whether the prompts directory already exists.
+        force: Whether an existing ``prompts.toml`` may be overwritten.
+
+    Returns:
+        A plan that writes ``prompts.toml`` and makes the prompts directory if it
+        is missing. An existing directory is left alone.
+
+    Raises:
+        PromptverseError: With ``E_CONFIG_EXISTS`` if the config exists and
+            ``force`` is not set, ``E_DIR_OUTSIDE_PROJECT`` if the directory
+            leaves the project, or ``E_FIELD`` if it is the project root itself.
+    """
+    if config_exists and not force:
+        raise PromptverseError(
+            ErrorCode.CONFIG_EXISTS,
+            f"{CONFIG_FILE} already exists in {root}",
+            ["use --force to overwrite it"],
+        )
+    prompts_dir = resolve_dir(directory, root, INIT_LABEL)
+    if prompts_dir == root:
+        raise PromptverseError(
+            ErrorCode.FIELD,
+            f"{INIT_LABEL}: dir must be a folder inside the project, not the root",
+            ["prompts would then sit beside your other project files"],
+        )
+    operations: list[WriteFile | MakeDir] = [
+        WriteFile(
+            root / CONFIG_FILE,
+            render_config(prompts_dir.relative_to(root).as_posix()),
+            is_new=not config_exists,
+        )
+    ]
+    if not dir_exists:
+        operations.append(MakeDir(prompts_dir))
+    return Plan(operations=tuple(operations))
