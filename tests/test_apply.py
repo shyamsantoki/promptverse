@@ -9,7 +9,7 @@ import pytest
 from promptverse import apply as apply_module
 from promptverse.apply import apply_plan, default_rename
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.plan import DeleteDir, DeleteFile, Plan, RenameDir, WriteFile
+from promptverse.plan import DeleteDir, DeleteFile, MakeDir, Plan, RenameDir, WriteFile
 
 
 class CountingToken:
@@ -315,3 +315,54 @@ def test_apply_plan_only_warns_when_a_backup_cannot_be_removed(
 
     assert (tmp_path / "VERSION").read_text() == "new\n"
     assert "could not remove backup" in caplog.text
+
+
+def test_apply_plan_creates_a_directory_and_its_missing_parents(tmp_path: Path) -> None:
+    """An empty directory appears, which a file write alone cannot do."""
+    apply_plan(Plan(operations=(MakeDir(tmp_path / "a" / "b"),)), tmp_path)
+
+    assert snapshot(tmp_path) == {"a": None, "a/b": None}
+
+
+def test_apply_plan_leaves_an_existing_directory_alone(tmp_path: Path) -> None:
+    """Making a directory that exists is not an error and keeps its contents."""
+    (tmp_path / "keep").mkdir()
+    (tmp_path / "keep" / "file.md").write_text("x")
+
+    apply_plan(Plan(operations=(MakeDir(tmp_path / "keep"),)), tmp_path)
+
+    assert snapshot(tmp_path) == {"keep": None, "keep/file.md": b"x"}
+
+
+def test_apply_plan_refuses_to_make_a_directory_where_a_file_is(tmp_path: Path) -> None:
+    """A file in the way is reported as a failed write, and nothing changes."""
+    (tmp_path / "taken").write_text("x")
+    before = snapshot(tmp_path)
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(Plan(operations=(MakeDir(tmp_path / "taken"),)), tmp_path)
+
+    assert caught.value.code is ErrorCode.WRITE_FAILED
+    assert snapshot(tmp_path) == before
+
+
+def test_apply_plan_removes_the_directories_it_made_when_a_later_step_fails(
+    tmp_path: Path,
+) -> None:
+    """A rollback leaves no empty directories behind."""
+    plan = Plan(
+        operations=(
+            MakeDir(tmp_path / "new" / "deep"),
+            WriteFile(tmp_path / "file.md", "x", is_new=True),
+        )
+    )
+
+    with pytest.raises(PromptverseError):
+        apply_plan(
+            plan,
+            tmp_path,
+            rename=FailingRename({1}, OSError("boom")),
+            token=CountingToken(),
+        )
+
+    assert snapshot(tmp_path) == {}

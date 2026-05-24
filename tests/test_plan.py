@@ -9,6 +9,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import (
     DeleteDir,
     DeleteFile,
+    MakeDir,
     Operation,
     Plan,
     RenameDir,
@@ -50,6 +51,7 @@ def test_show_path_keeps_a_path_outside_the_base_whole() -> None:
             "rename src/old -> src/new",
         ),
         (DeleteDir(PROMPT), "delete directory src/prompts/onboarding"),
+        (MakeDir(PROMPT), "create directory src/prompts/onboarding"),
     ],
 )
 def test_describe_operation_says_what_will_happen(
@@ -113,6 +115,7 @@ def test_check_inside_accepts_paths_below_the_prompts_directory() -> None:
             DeleteFile(ROOT / "a" / "old.md"),
             RenameDir(ROOT / "a", ROOT / "b"),
             DeleteDir(ROOT / "c"),
+            MakeDir(ROOT / "d"),
         )
     )
 
@@ -134,6 +137,8 @@ def test_check_inside_accepts_an_empty_plan() -> None:
         DeleteFile(Path("/etc/passwd")),
         DeleteDir(ROOT),
         DeleteDir(BASE / "src"),
+        MakeDir(BASE / "elsewhere"),
+        MakeDir(ROOT),
         RenameDir(ROOT / "a", BASE / "elsewhere"),
         RenameDir(BASE / "elsewhere", ROOT / "a"),
     ],
