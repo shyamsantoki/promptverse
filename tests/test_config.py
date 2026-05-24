@@ -1,5 +1,6 @@
 """Tests for reading and checking the project configuration."""
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from promptverse.config import (
     load_config,
     parse_config,
     read_toml,
+    render_config,
     tool_table,
 )
 from promptverse.errors import ErrorCode, PromptverseError
@@ -458,3 +460,35 @@ def test_find_config_suggests_init_when_nothing_is_found(tmp_path: Path) -> None
         == f"no prompts.toml found in {tmp_path} or any parent folder"
     )
     assert caught.value.hints == ("run: prompt init",)
+
+
+def test_render_config_writes_the_documented_template() -> None:
+    """The file has the four keys in a fixed order."""
+    assert render_config("src/prompts") == (
+        "format_version = 1\n"
+        'dir = "src/prompts"\n'
+        'types = ["fix", "feature", "refactor", "chore"]\n'
+        'default_type = "fix"\n'
+    )
+
+
+def test_render_config_output_loads_back_through_parse_config(tmp_path: Path) -> None:
+    """What init writes is what every other command accepts."""
+    path = tmp_path / "prompts.toml"
+    path.write_text(render_config("src/prompts"))
+
+    config = load_config(path)
+
+    assert config.prompts_dir == tmp_path / "src" / "prompts"
+    assert (config.types, config.default_type) == (
+        ("fix", "feature", "refactor", "chore"),
+        "fix",
+    )
+
+
+@pytest.mark.parametrize(
+    "directory", ['we"ird', "back\\slash", "caf\u00e9 prompts", "tab\there"]
+)
+def test_render_config_escapes_characters_that_need_it(directory: str) -> None:
+    """Quotes, backslashes, accents and control characters survive a TOML round trip."""
+    assert tomllib.loads(render_config(directory))["dir"] == directory
