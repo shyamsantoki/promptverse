@@ -58,7 +58,18 @@ class DeleteDir:
     path: Path
 
 
-type Operation = WriteFile | DeleteFile | RenameDir | DeleteDir
+@dataclass(frozen=True)
+class MakeDir:
+    """Create a directory and any missing parents.
+
+    Attributes:
+        path: The directory to create. Nothing happens if it already exists.
+    """
+
+    path: Path
+
+
+type Operation = WriteFile | DeleteFile | RenameDir | DeleteDir | MakeDir
 
 
 def show_path(path: Path, base: Path) -> str:
@@ -97,6 +108,8 @@ def describe_operation(operation: Operation, base: Path) -> str:
             return f"rename {source} -> {show_path(operation.target, base)}"
         case DeleteDir():
             return f"delete directory {show_path(operation.path, base)}"
+        case MakeDir():
+            return f"create directory {show_path(operation.path, base)}"
         case _:
             assert_never(operation)
 
@@ -149,7 +162,7 @@ def _paths(operation: Operation) -> tuple[Path, ...]:
     match operation:
         case RenameDir():
             return (operation.source, operation.target)
-        case WriteFile() | DeleteFile() | DeleteDir():
+        case WriteFile() | DeleteFile() | DeleteDir() | MakeDir():
             return (operation.path,)
         case _:
             assert_never(operation)

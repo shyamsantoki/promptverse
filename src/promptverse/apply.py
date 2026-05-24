@@ -14,6 +14,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import (
     DeleteDir,
     DeleteFile,
+    MakeDir,
     Operation,
     Plan,
     RenameDir,
@@ -173,6 +174,21 @@ def _remove_dir(path: Path, journal: _Journal) -> None:
     _park(path, f"{BACKUP_PREFIX}{path.name}-{journal.token()}", journal)
 
 
+def _make_dir(path: Path, journal: _Journal) -> None:
+    """Create a directory, recording what was new so a rollback can remove it.
+
+    Args:
+        path: The directory to create. An existing directory is left alone.
+        journal: The record of this apply.
+
+    Raises:
+        NotADirectoryError: If the path exists and is not a directory.
+    """
+    if path.exists() and not path.is_dir():
+        raise NotADirectoryError(f"{path} exists and is not a directory")
+    _make_dirs(path, journal)
+
+
 def _stage(operation: Operation, journal: _Journal) -> Path | None:
     """Do the part of an operation that does not touch any original.
 
@@ -207,6 +223,8 @@ def _execute(operation: Operation, temp: Path | None, journal: _Journal) -> None
             _rename_dir(operation.source, operation.target, journal)
         case DeleteDir():
             _remove_dir(operation.path, journal)
+        case MakeDir():
+            _make_dir(operation.path, journal)
         case _:
             assert_never(operation)
 
