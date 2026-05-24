@@ -1,5 +1,6 @@
 """Finding, reading and checking the project configuration."""
 
+import json
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -400,4 +401,25 @@ def find_config(start: Path, explicit: Path | None, environ: Mapping[str, str]) 
         ErrorCode.NO_CONFIG,
         f"no {CONFIG_FILE} found in {start} or any parent folder",
         ["run: prompt init"],
+    )
+
+
+def render_config(directory: str) -> str:
+    """Write the text of a new ``prompts.toml``.
+
+    The file comes from a fixed template, so no TOML writer is needed. Strings are
+    escaped with JSON rules, which TOML basic strings accept.
+
+    Args:
+        directory: The prompts directory as it should appear in the file.
+
+    Returns:
+        The file text with ``format_version``, ``dir``, ``types`` and ``default_type``.
+    """
+    types = ", ".join(json.dumps(name) for name in DEFAULT_TYPES)
+    return (
+        f"format_version = {SUPPORTED_FORMAT_VERSION}\n"
+        f"dir = {json.dumps(directory, ensure_ascii=False)}\n"
+        f"types = [{types}]\n"
+        f"default_type = {json.dumps(DEFAULT_TYPE)}\n"
     )
