@@ -1,9 +1,12 @@
 """Builders shared by the tests: versions and prompt states made in memory."""
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
+from promptverse.cli.env import Environment
 from promptverse.hashing import compute_hash
+from promptverse.ids import FixedClock
 from promptverse.model import Version
 from promptverse.store import LoadProblem, PromptState
 
@@ -58,4 +61,23 @@ def make_state(
         bad_version_files=tuple(bad_version_files),
         stale_files=tuple(stale_files),
         stray_files=tuple(stray_files),
+    )
+
+
+def make_environment(
+    cwd: Path,
+    environ: Mapping[str, str] | None = None,
+    *,
+    interactive: bool = False,
+    color_terminal: bool = False,
+) -> Environment:
+    """Build an Environment for a test, with a fixed clock and no terminal."""
+    return Environment(
+        cwd=cwd,
+        environ=environ or {},
+        clock=FixedClock(datetime(2025, 12, 1, 10, 0, 0, tzinfo=UTC)),
+        stdin_is_tty=interactive,
+        stdout_is_tty=color_terminal,
+        stdout_encoding="utf-8",
+        zone=None,
     )
