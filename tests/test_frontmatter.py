@@ -271,3 +271,15 @@ def test_a_sealed_version_round_trips_with_all_fields() -> None:
     )
 
     assert parse_document(render_document(document), SOURCE) == document
+
+
+def test_render_document_writes_an_empty_block_for_no_fields() -> None:
+    """No fields means nothing between the delimiters, not an empty mapping."""
+    assert render_document(Document(meta={}, body="text\n")) == "---\n---\n\ntext\n"
+
+
+def test_an_empty_block_written_by_render_document_reads_back_as_no_fields() -> None:
+    """The empty block is accepted when it is read, so it round trips."""
+    document = Document(meta={}, body="text\n")
+
+    assert parse_document(render_document(document), SOURCE) == document
