@@ -129,3 +129,66 @@ def test_init_quiet_prints_nothing_but_still_writes(tmp_path: Path) -> None:
 
     assert (result.exit_code, result.stdout, result.stderr) == (0, "", "")
     assert (tmp_path / "prompts.toml").is_file()
+
+
+def test_init_asks_for_the_directory_when_interactive(tmp_path: Path) -> None:
+    """With a terminal and no --dir, the user is asked and the answer is used."""
+    result = run_init(tmp_path, interactive=True, answers="src/prompts\n")
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith("Prompts directory [prompts]: ")
+    assert (tmp_path / "src" / "prompts").is_dir()
+
+
+def test_init_accepts_the_default_when_the_answer_is_empty(tmp_path: Path) -> None:
+    """Pressing enter keeps the default directory."""
+    result = run_init(tmp_path, interactive=True, answers="\n")
+
+    assert result.exit_code == 0
+    assert (tmp_path / "prompts").is_dir()
+
+
+def test_init_does_not_ask_when_dir_is_given(tmp_path: Path) -> None:
+    """An explicit --dir needs no question, even on a terminal."""
+    result = run_init(tmp_path, "--dir", "mine", interactive=True)
+
+    assert "Prompts directory" not in result.stdout
+    assert (tmp_path / "mine").is_dir()
+
+
+def test_init_does_not_ask_with_no_input_or_without_a_terminal(tmp_path: Path) -> None:
+    """Either --no-input or a piped stdin skips the question and uses the default."""
+    for name in "abc":
+        (tmp_path / name).mkdir()
+
+    flagged = run_init(tmp_path / "a", "--no-input", interactive=True)
+    piped = run_init(tmp_path / "b", interactive=False)
+    variable = run_init(
+        tmp_path / "c", interactive=True, environ={"PROMPTVERSE_NO_INPUT": "1"}
+    )
+
+    assert [r.exit_code for r in (flagged, piped, variable)] == [0, 0, 0]
+    assert all("Prompts directory" not in r.stdout for r in (flagged, piped, variable))
+    assert all((tmp_path / name / "prompts").is_dir() for name in "abc")
+
+
+def test_init_notes_a_project_in_a_parent_folder(tmp_path: Path) -> None:
+    """A config above means the new project is nested, which is allowed but noted."""
+    (tmp_path / "prompts.toml").write_text(render_config("prompts"))
+    inner = tmp_path / "inner"
+    inner.mkdir()
+
+    result = run_init(inner)
+
+    assert result.exit_code == 0
+    above = tmp_path / "prompts.toml"
+    assert (
+        result.stderr
+        == f"note: {above} exists above, so this creates a nested project\n"
+    )
+    assert (inner / "prompts.toml").is_file()
+
+
+def test_init_in_a_fresh_tree_has_no_nested_note(tmp_path: Path) -> None:
+    """With no config anywhere above, stderr stays empty."""
+    assert run_init(tmp_path).stderr == ""
