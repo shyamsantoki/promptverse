@@ -1,10 +1,13 @@
 """The front matter of PROMPT.md: what a prompt is for and what it takes."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from promptverse.changelog import END_MARKER, START_MARKER, update_changelog
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.frontmatter import parse_document
+from promptverse.frontmatter import Document, parse_document, render_document
+from promptverse.model import Version
+from promptverse.store import PROMPT_FILE
 
 KNOWN_KEYS = ("name", "purpose", "inputs", "outputs")
 
@@ -140,3 +143,48 @@ def parse_prompt_info(text: str, source: str) -> PromptInfo:
         outputs=_text_list(meta, "outputs", source),
         unknown_keys=tuple(key for key in meta if key not in KNOWN_KEYS),
     )
+
+
+def _info_to_meta(info: PromptInfo) -> dict[str, object]:
+    """Turn a PromptInfo into front matter fields, leaving out the empty ones.
+
+    Args:
+        info: The description to write.
+
+    Returns:
+        The fields in the documented order: name, purpose, inputs, outputs.
+    """
+    meta: dict[str, object] = {}
+    if info.name:
+        meta["name"] = info.name
+    if info.purpose:
+        meta["purpose"] = info.purpose
+    if info.inputs:
+        meta["inputs"] = [
+            {"name": item.name, "description": item.description}
+            if item.description
+            else {"name": item.name}
+            for item in info.inputs
+        ]
+    if info.outputs:
+        meta["outputs"] = list(info.outputs)
+    return meta
+
+
+def render_prompt_md(info: PromptInfo, versions: Iterable[Version]) -> str:
+    """Write a new PROMPT.md: the front matter, then the changelog region.
+
+    Args:
+        info: The description of the prompt. Empty fields are not written.
+        versions: The versions to list in the changelog.
+
+    Returns:
+        The file text, whose changelog is already current.
+    """
+    skeleton = render_document(
+        Document(meta=_info_to_meta(info), body=f"{START_MARKER}\n{END_MARKER}\n")
+    )
+    text = update_changelog(skeleton, versions, PROMPT_FILE)
+    if text is None:
+        raise ValueError("the skeleton always holds one pair of changelog markers")
+    return text
