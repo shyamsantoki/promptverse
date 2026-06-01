@@ -87,3 +87,45 @@ def test_init_force_overwrites_the_config(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert result.stdout.startswith("Overwrote prompts.toml\n")
     assert (tmp_path / "prompts.toml").read_text() == render_config("p")
+
+
+def test_init_rejects_a_directory_outside_the_project_and_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    """A path that climbs out is E_DIR_OUTSIDE_PROJECT, before anything is created."""
+    result = run_init(tmp_path, "--dir", "../elsewhere")
+
+    assert result.exit_code == 1
+    assert result.stderr.startswith(
+        "error[E_DIR_OUTSIDE_PROJECT]: init: dir '../elsewhere'"
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_init_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None:
+    """--dry-run shows each file and folder and leaves the disk alone."""
+    result = run_init(tmp_path, "--dir", "src/prompts", "--dry-run")
+
+    assert result.exit_code == 0
+    assert result.stdout == (
+        "Planned changes:\n  create prompts.toml\n  create directory src/prompts\n"
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_init_dry_run_still_reports_a_refusal(tmp_path: Path) -> None:
+    """A dry run that would fail says so, so it can be trusted."""
+    (tmp_path / "prompts.toml").write_text("x")
+
+    result = run_init(tmp_path, "--dry-run")
+
+    assert result.exit_code == 1
+    assert "E_CONFIG_EXISTS" in result.stderr
+
+
+def test_init_quiet_prints_nothing_but_still_writes(tmp_path: Path) -> None:
+    """-q suppresses the informational lines only."""
+    result = run_init(tmp_path, "-q")
+
+    assert (result.exit_code, result.stdout, result.stderr) == (0, "", "")
+    assert (tmp_path / "prompts.toml").is_file()
