@@ -4,6 +4,7 @@ import click
 
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
+from promptverse.cli.init import init_command
 
 
 @click.group(cls=PromptverseGroup)
@@ -13,3 +14,6 @@ def main(ctx: click.Context) -> None:
     """Version-control LLM prompts stored as plain files in a git repository."""
     if ctx.obj is None:
         ctx.obj = Environment.system()
+
+
+main.add_command(init_command)
