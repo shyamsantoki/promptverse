@@ -1,0 +1,55 @@
+"""Tests for the options shared by commands."""
+
+from pathlib import Path
+
+import click
+from click.testing import CliRunner
+
+from promptverse.cli.options import common_options, mutating_options
+
+
+@click.command()
+@common_options
+@mutating_options
+def sample(
+    config: Path | None, no_input: bool, no_color: bool, dry_run: bool, quiet: bool
+) -> None:
+    """Print the options it received, to show they parse."""
+    click.echo(f"{config} {no_input} {no_color} {dry_run} {quiet}")
+
+
+def run(*args: str) -> str:
+    """Run the sample command and return what it printed."""
+    result = CliRunner().invoke(sample, list(args))
+    assert result.exit_code == 0, result.output
+    return result.output.strip()
+
+
+def test_every_option_defaults_to_off_or_none() -> None:
+    """Without flags nothing is set."""
+    assert run() == "None False False False False"
+
+
+def test_each_flag_turns_its_option_on() -> None:
+    """The long names set the matching parameter."""
+    assert (
+        run("--no-input", "--no-color", "--dry-run", "--quiet")
+        == "None True True True True"
+    )
+
+
+def test_config_takes_a_path() -> None:
+    """The path is passed through as a Path."""
+    assert run("--config", "other.toml").startswith("other.toml ")
+
+
+def test_quiet_has_a_short_form() -> None:
+    """-q is the same as --quiet."""
+    assert run("-q").endswith("False False False True")
+
+
+def test_a_directory_is_not_accepted_as_a_config_file(tmp_path: Path) -> None:
+    """--config must name a file, so a directory is a usage error."""
+    result = CliRunner().invoke(sample, ["--config", str(tmp_path)])
+
+    assert result.exit_code == 2
