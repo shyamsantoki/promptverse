@@ -148,7 +148,8 @@ def render_document(document: Document) -> str:
     """Write a document in the on-disk format.
 
     Fields keep their order, text is not escaped to ASCII, and the body is
-    written exactly as given after one blank separator line.
+    written exactly as given after one blank separator line. A document with no
+    fields gets an empty block, not ``{}``.
 
     Args:
         document: The fields and body to write.
@@ -156,11 +157,15 @@ def render_document(document: Document) -> str:
     Returns:
         The file text, with LF newlines and no BOM.
     """
-    fields = yaml.safe_dump(
-        dict(document.meta),
-        sort_keys=False,
-        allow_unicode=True,
-        default_flow_style=False,
-        width=YAML_WIDTH,
+    fields = (
+        yaml.safe_dump(
+            dict(document.meta),
+            sort_keys=False,
+            allow_unicode=True,
+            default_flow_style=False,
+            width=YAML_WIDTH,
+        )
+        if document.meta
+        else ""
     )
     return f"{DELIMITER}\n{fields}{DELIMITER}\n\n{normalize_newlines(document.body)}"
