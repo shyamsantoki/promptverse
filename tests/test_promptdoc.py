@@ -1,9 +1,16 @@
 """Tests for reading the front matter of PROMPT.md."""
 
 import pytest
+from builders import FIRST, make_version
 
+from promptverse.changelog import render_line, update_changelog
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.promptdoc import PromptInput, parse_prompt_info
+from promptverse.promptdoc import (
+    PromptInfo,
+    PromptInput,
+    parse_prompt_info,
+    render_prompt_md,
+)
 
 SOURCE = "PROMPT.md"
 
@@ -126,3 +133,62 @@ def test_parse_prompt_info_rejects_bad_inputs_and_names_the_entry(
 
     assert caught.value.code is ErrorCode.FIELD
     assert caught.value.message == f"{SOURCE}: {problem}"
+
+
+ROOT_VERSION = make_version(FIRST, None)
+FULL_INFO = PromptInfo(
+    name="user onboarding",
+    purpose="Asks the user questions.",
+    inputs=(PromptInput("question", "The next question"), PromptInput("tone", None)),
+    outputs=("A JSON object",),
+    unknown_keys=(),
+)
+
+
+def test_render_prompt_md_writes_the_front_matter_then_the_changelog() -> None:
+    """The documented layout, with the root's line between the markers."""
+    assert render_prompt_md(FULL_INFO, [ROOT_VERSION]) == (
+        "---\n"
+        "name: user onboarding\n"
+        "purpose: Asks the user questions.\n"
+        "inputs:\n"
+        "- name: question\n"
+        "  description: The next question\n"
+        "- name: tone\n"
+        "outputs:\n"
+        "- A JSON object\n"
+        "---\n"
+        "\n"
+        "<!-- changelog:start -->\n"
+        f"{render_line(ROOT_VERSION)}\n"
+        "<!-- changelog:end -->\n"
+    )
+
+
+def test_render_prompt_md_reads_back_as_the_same_description() -> None:
+    """What add writes is what validate parses."""
+    text = render_prompt_md(FULL_INFO, [ROOT_VERSION])
+
+    assert parse_prompt_info(text, SOURCE) == FULL_INFO
+
+
+def test_render_prompt_md_leaves_out_empty_fields() -> None:
+    """A prompt with only a name has a one line front matter."""
+    info = PromptInfo("x", None, (), (), ())
+
+    assert render_prompt_md(info, []).startswith("---\nname: x\n---\n\n")
+
+
+def test_render_prompt_md_writes_an_empty_block_when_nothing_is_known() -> None:
+    """No fields at all is still a valid file."""
+    text = render_prompt_md(PromptInfo(None, None, (), (), ()), [])
+
+    assert text.startswith("---\n---\n\n")
+    assert parse_prompt_info(text, SOURCE) == PromptInfo(None, None, (), (), ())
+
+
+def test_render_prompt_md_has_an_up_to_date_changelog() -> None:
+    """Running sync on a fresh file would change nothing."""
+    text = render_prompt_md(FULL_INFO, [ROOT_VERSION])
+
+    assert update_changelog(text, [ROOT_VERSION], SOURCE) == text
