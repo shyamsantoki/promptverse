@@ -121,6 +121,28 @@ class NewPrompt:
     preview: Plan
 
 
+def require_new_prompt(name: str, exists: bool) -> None:
+    """Refuse to add a prompt whose name is bad or already taken.
+
+    The CLI calls this before it asks any questions, so nobody types answers that
+    can only end in an error.
+
+    Args:
+        name: The prompt name.
+        exists: Whether a directory for it already exists.
+
+    Raises:
+        PromptverseError: With ``E_BAD_NAME`` or ``E_PROMPT_EXISTS``.
+    """
+    validate_name(name)
+    if exists:
+        raise PromptverseError(
+            ErrorCode.PROMPT_EXISTS,
+            f"a prompt named '{name}' already exists",
+            ["use 'prompt update' to add a version to it"],
+        )
+
+
 def plan_add(
     prompts_dir: Path,
     name: str,
@@ -155,13 +177,7 @@ def plan_add(
         PromptverseError: With ``E_BAD_NAME``, ``E_PROMPT_EXISTS`` or
             ``E_BAD_MESSAGE``.
     """
-    validate_name(name)
-    if exists:
-        raise PromptverseError(
-            ErrorCode.PROMPT_EXISTS,
-            f"a prompt named '{name}' already exists",
-            ["use 'prompt update' to add a version to it"],
-        )
+    require_new_prompt(name, exists)
     version_id = next_id(now, None, set())
     version = Version(
         id=version_id,
