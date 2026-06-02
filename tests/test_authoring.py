@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from promptverse.authoring import plan_init
+from promptverse.authoring import plan_init, validate_message
 from promptverse.config import render_config
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import MakeDir, Plan, WriteFile
@@ -93,3 +93,37 @@ def test_plan_init_rejects_the_project_root_as_the_prompts_directory(
 
     assert caught.value.code is ErrorCode.FIELD
     assert caught.value.message.endswith("not the root")
+
+
+@pytest.mark.parametrize(
+    ("typed", "kept"),
+    [
+        ("added an example", "added an example"),
+        ("  padded  ", "padded"),
+        ("x" * 200, "x" * 200),
+    ],
+)
+def test_validate_message_accepts_one_line_up_to_200_characters(
+    typed: str, kept: str
+) -> None:
+    """Surrounding spaces are dropped, and 200 characters is allowed."""
+    assert validate_message(typed) == kept
+
+
+@pytest.mark.parametrize("typed", ["", "   ", "two\nlines", "carriage\rreturn", "\n"])
+def test_validate_message_rejects_empty_and_multi_line_messages(typed: str) -> None:
+    """An empty message or one with a line break is E_BAD_MESSAGE."""
+    with pytest.raises(PromptverseError) as caught:
+        validate_message(typed)
+
+    assert caught.value.code is ErrorCode.BAD_MESSAGE
+    assert caught.value.message == "the message must be one non-empty line"
+
+
+def test_validate_message_rejects_a_message_over_200_characters() -> None:
+    """The error says how long it was."""
+    with pytest.raises(PromptverseError) as caught:
+        validate_message("x" * 201)
+
+    assert caught.value.code is ErrorCode.BAD_MESSAGE
+    assert caught.value.message == "the message is 201 characters, the limit is 200"
