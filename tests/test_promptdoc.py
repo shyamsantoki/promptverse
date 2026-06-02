@@ -8,6 +8,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.promptdoc import (
     PromptInfo,
     PromptInput,
+    parse_input_option,
     parse_prompt_info,
     render_prompt_md,
 )
@@ -192,3 +193,32 @@ def test_render_prompt_md_has_an_up_to_date_changelog() -> None:
     text = render_prompt_md(FULL_INFO, [ROOT_VERSION])
 
     assert update_changelog(text, [ROOT_VERSION], SOURCE) == text
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("question", PromptInput("question", None)),
+        ("question:The next question", PromptInput("question", "The next question")),
+        ("  question :  spaced out  ", PromptInput("question", "spaced out")),
+        ("time: 12:30 pm", PromptInput("time", "12:30 pm")),
+        ("empty:", PromptInput("empty", None)),
+        ("_x1", PromptInput("_x1", None)),
+    ],
+)
+def test_parse_input_option_splits_the_name_from_an_optional_description(
+    typed: str, expected: PromptInput
+) -> None:
+    """Only the first colon splits, and spaces around the parts are dropped."""
+    assert parse_input_option(typed) == expected
+
+
+@pytest.mark.parametrize(
+    "typed", ["", "   ", ":description only", "two words", "1abc", "a-b", "x.y"]
+)
+def test_parse_input_option_rejects_names_that_could_never_be_placeholders(
+    typed: str,
+) -> None:
+    """The name must be a valid placeholder name."""
+    with pytest.raises(ValueError, match="is not a valid input name"):
+        parse_input_option(typed)
