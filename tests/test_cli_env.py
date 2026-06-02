@@ -1,5 +1,6 @@
 """Tests for the process environment that commands receive."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -57,3 +58,14 @@ def test_use_color_needs_a_terminal_and_no_opt_out(
     env = make_environment(tmp_path, environ, color_terminal=terminal)
 
     assert use_color(env, flag) is expected
+
+
+def test_system_environment_uses_a_fixed_clock_when_the_test_hook_is_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PROMPTVERSE_FAKE_NOW fixes the time for every command."""
+    monkeypatch.setenv("PROMPTVERSE_FAKE_NOW", "20251130T190234Z")
+
+    assert Environment.system().clock.now() == datetime(
+        2025, 11, 30, 19, 2, 34, tzinfo=UTC
+    )
