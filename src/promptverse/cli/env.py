@@ -8,7 +8,7 @@ from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Self
 
-from promptverse.ids import Clock, SystemClock
+from promptverse.ids import Clock, clock_from_env
 
 NO_INPUT_ENV = "PROMPTVERSE_NO_INPUT"
 NO_COLOR_ENV = "NO_COLOR"
@@ -41,13 +41,13 @@ class Environment:
         """Read the facts from the running process.
 
         Returns:
-            An environment for the real current directory, variables, clock and
-            terminal.
+            An environment for the real current directory, variables and terminal.
+            The clock is the system clock unless ``PROMPTVERSE_FAKE_NOW`` fixes it.
         """
         return cls(
             cwd=Path.cwd(),
             environ=dict(os.environ),
-            clock=SystemClock(),
+            clock=clock_from_env(os.environ),
             stdin_is_tty=sys.stdin.isatty(),
             stdout_is_tty=sys.stdout.isatty(),
             stdout_encoding=sys.stdout.encoding,
