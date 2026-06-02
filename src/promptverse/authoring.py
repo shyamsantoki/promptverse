@@ -28,6 +28,7 @@ from promptverse.store import (
 INIT_LABEL = "init"
 TEMPLATE_BODY = "TODO: write your prompt here. Use ${variable_name} for inputs.\n"
 DEFAULT_MESSAGE = "Initial version"
+NO_ACTIVE_NOTE = "VERSION stays empty until the first upgrade"
 
 
 def plan_init(
@@ -111,10 +112,13 @@ class NewPrompt:
     Attributes:
         plan: The operations that build the prompt directory.
         version_id: The ID given to the root version.
+        preview: The same files at their final paths, for ``--dry-run``, so the
+            random staging name is never shown.
     """
 
     plan: Plan
     version_id: str
+    preview: Plan
 
 
 def plan_add(
@@ -166,17 +170,21 @@ def plan_add(
         parent=None,
         body=normalize_newlines(body),
     )
+    files = {
+        PROMPT_FILE: render_prompt_md(info, [version]),
+        f"{version_id}{VERSION_SUFFIX}": render_document(version_to_document(version)),
+        ACTIVE_FILE: "",
+    }
     staging = prompts_dir / f"{TEMP_PREFIX}{token}"
-    operations = (
-        WriteFile(
-            staging / PROMPT_FILE, render_prompt_md(info, [version]), is_new=True
-        ),
-        WriteFile(
-            staging / f"{version_id}{VERSION_SUFFIX}",
-            render_document(version_to_document(version)),
-            is_new=True,
-        ),
-        WriteFile(staging / ACTIVE_FILE, "", is_new=True),
-        RenameDir(staging, prompts_dir / name),
+    final = prompts_dir / name
+    build = tuple(
+        WriteFile(staging / file, text, is_new=True) for file, text in files.items()
     )
-    return NewPrompt(plan=Plan(operations=operations), version_id=version_id)
+    show = tuple(
+        WriteFile(final / file, text, is_new=True) for file, text in files.items()
+    )
+    return NewPrompt(
+        plan=Plan(operations=(*build, RenameDir(staging, final))),
+        version_id=version_id,
+        preview=Plan(operations=show, notes=(NO_ACTIVE_NOTE,)),
+    )
