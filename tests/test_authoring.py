@@ -271,3 +271,25 @@ def test_a_planned_prompt_applies_to_disk_and_validates_with_only_no_active(
 
     assert sorted(path.name for path in tmp_path.iterdir()) == ["onboarding"]
     assert [problem.code.value for problem in validate_prompt(state)] == ["W_NO_ACTIVE"]
+
+
+def test_plan_add_previews_the_files_at_their_final_paths() -> None:
+    """A dry run shows the real locations and never the staging name."""
+    preview = add().preview
+
+    assert [op.path for op in preview.operations if isinstance(op, WriteFile)] == [
+        PROMPTS / "onboarding" / "PROMPT.md",
+        PROMPTS / "onboarding" / f"{NEW_ID}.md",
+        PROMPTS / "onboarding" / "VERSION",
+    ]
+    assert preview.notes == ("VERSION stays empty until the first upgrade",)
+    assert not any(isinstance(op, RenameDir) for op in preview.operations)
+
+
+def test_the_preview_and_the_plan_write_the_same_content() -> None:
+    """Only the paths differ between what is shown and what is built."""
+    new = add()
+    built = [op.content for op in new.plan.operations if isinstance(op, WriteFile)]
+    shown = [op.content for op in new.preview.operations if isinstance(op, WriteFile)]
+
+    assert built == shown
