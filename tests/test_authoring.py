@@ -13,6 +13,7 @@ from promptverse.authoring import (
     default_title,
     plan_add,
     plan_init,
+    require_new_prompt,
     validate_message,
 )
 from promptverse.config import render_config
@@ -310,3 +311,25 @@ def test_default_title_turns_underscores_and_hyphens_into_spaces(
 ) -> None:
     """The title is the name made readable."""
     assert default_title(name) == title
+
+
+def test_require_new_prompt_accepts_a_free_valid_name() -> None:
+    """Nothing is raised for a new prompt."""
+    require_new_prompt("onboarding", exists=False)
+
+
+def test_require_new_prompt_rejects_a_taken_name_with_a_hint_about_update() -> None:
+    """E_PROMPT_EXISTS."""
+    with pytest.raises(PromptverseError) as caught:
+        require_new_prompt("onboarding", exists=True)
+
+    assert caught.value.code is ErrorCode.PROMPT_EXISTS
+    assert caught.value.hints == ("use 'prompt update' to add a version to it",)
+
+
+def test_require_new_prompt_checks_the_name_before_the_existence() -> None:
+    """A bad name is reported as a bad name even if something exists."""
+    with pytest.raises(PromptverseError) as caught:
+        require_new_prompt("../x", exists=True)
+
+    assert caught.value.code is ErrorCode.BAD_NAME
