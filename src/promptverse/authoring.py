@@ -1,14 +1,29 @@
 """Building the plans for the commands that create and change prompts."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from promptverse.config import CONFIG_FILE, render_config, resolve_dir
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.frontmatter import render_document
+from promptverse.hashing import normalize_newlines
+from promptverse.ids import next_id
 from promptverse.model import (
     MESSAGE_MAX_LENGTH,
+    ROOT_TYPE,
+    Version,
+    version_to_document,
 )
-from promptverse.plan import MakeDir, Plan, WriteFile
+from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
+from promptverse.promptdoc import PromptInfo, render_prompt_md
+from promptverse.resolve import validate_name
+from promptverse.store import (
+    ACTIVE_FILE,
+    PROMPT_FILE,
+    TEMP_PREFIX,
+    VERSION_SUFFIX,
+)
 
 INIT_LABEL = "init"
 TEMPLATE_BODY = "TODO: write your prompt here. Use ${variable_name} for inputs.\n"
@@ -100,3 +115,68 @@ class NewPrompt:
 
     plan: Plan
     version_id: str
+
+
+def plan_add(
+    prompts_dir: Path,
+    name: str,
+    info: PromptInfo,
+    message: str,
+    body: str,
+    now: datetime,
+    token: str,
+    *,
+    exists: bool,
+) -> NewPrompt:
+    """Plan a new prompt: PROMPT.md, a draft root version and an empty VERSION.
+
+    The files are written into a staging directory inside the prompts directory,
+    and that directory is renamed to the prompt name as the last step, so a
+    failure never leaves a half-made prompt.
+
+    Args:
+        prompts_dir: The prompts directory.
+        name: The prompt name.
+        info: The description for PROMPT.md.
+        message: The root version's message.
+        body: The root version's text. Newlines are normalized.
+        now: The current time, which gives the root its ID.
+        token: A random suffix for the staging directory name.
+        exists: Whether a directory for this prompt already exists.
+
+    Returns:
+        The plan and the new root's ID.
+
+    Raises:
+        PromptverseError: With ``E_BAD_NAME``, ``E_PROMPT_EXISTS`` or
+            ``E_BAD_MESSAGE``.
+    """
+    validate_name(name)
+    if exists:
+        raise PromptverseError(
+            ErrorCode.PROMPT_EXISTS,
+            f"a prompt named '{name}' already exists",
+            ["use 'prompt update' to add a version to it"],
+        )
+    version_id = next_id(now, None, set())
+    version = Version(
+        id=version_id,
+        type=ROOT_TYPE,
+        message=validate_message(message),
+        parent=None,
+        body=normalize_newlines(body),
+    )
+    staging = prompts_dir / f"{TEMP_PREFIX}{token}"
+    operations = (
+        WriteFile(
+            staging / PROMPT_FILE, render_prompt_md(info, [version]), is_new=True
+        ),
+        WriteFile(
+            staging / f"{version_id}{VERSION_SUFFIX}",
+            render_document(version_to_document(version)),
+            is_new=True,
+        ),
+        WriteFile(staging / ACTIVE_FILE, "", is_new=True),
+        RenameDir(staging, prompts_dir / name),
+    )
+    return NewPrompt(plan=Plan(operations=operations), version_id=version_id)
