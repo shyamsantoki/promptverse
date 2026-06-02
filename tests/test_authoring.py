@@ -1,13 +1,23 @@
 """Tests for the plans built by the authoring commands."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from promptverse.authoring import plan_init, validate_message
+from promptverse.authoring import (
+    DEFAULT_MESSAGE,
+    NewPrompt,
+    plan_add,
+    plan_init,
+    validate_message,
+)
 from promptverse.config import render_config
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.plan import MakeDir, Plan, WriteFile
+from promptverse.frontmatter import parse_document
+from promptverse.model import version_from_document
+from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
+from promptverse.promptdoc import PromptInfo
 
 ROOT = Path("/project")
 
@@ -127,3 +137,80 @@ def test_validate_message_rejects_a_message_over_200_characters() -> None:
 
     assert caught.value.code is ErrorCode.BAD_MESSAGE
     assert caught.value.message == "the message is 201 characters, the limit is 200"
+
+
+NOW = datetime(2025, 12, 1, 10, 0, 0, tzinfo=UTC)
+NEW_ID = "20251201T100000Z"
+PROMPTS = Path("/project/prompts")
+STAGING = PROMPTS / ".promptverse-tmp-t1"
+INFO = PromptInfo("user onboarding", None, (), (), ())
+
+
+def add(
+    name: str = "onboarding",
+    message: str = DEFAULT_MESSAGE,
+    body: str = "Hello\n",
+    *,
+    exists: bool = False,
+    prompts_dir: Path = PROMPTS,
+) -> NewPrompt:
+    """Plan an add at a fixed time with a fixed staging token."""
+    return plan_add(prompts_dir, name, INFO, message, body, NOW, "t1", exists=exists)
+
+
+def test_plan_add_builds_the_prompt_in_a_staging_directory_then_renames_it() -> None:
+    """Three files are written into staging, and the rename comes last."""
+    new = add()
+
+    assert [type(op) for op in new.plan.operations] == [
+        WriteFile,
+        WriteFile,
+        WriteFile,
+        RenameDir,
+    ]
+    paths = [op.path for op in new.plan.operations if isinstance(op, WriteFile)]
+    assert paths == [
+        STAGING / "PROMPT.md",
+        STAGING / f"{NEW_ID}.md",
+        STAGING / "VERSION",
+    ]
+    assert new.plan.operations[-1] == RenameDir(STAGING, PROMPTS / "onboarding")
+    assert new.version_id == NEW_ID
+
+
+def test_plan_add_writes_a_draft_root_version_that_reads_back() -> None:
+    """The version file has type initial, parent ROOT and no seal."""
+    version_file = add(message="First draft").plan.operations[1]
+    assert isinstance(version_file, WriteFile)
+
+    version = version_from_document(
+        NEW_ID, parse_document(version_file.content, "v.md"), "v.md"
+    )
+
+    assert (version.type, version.parent, version.message) == (
+        "initial",
+        None,
+        "First draft",
+    )
+    assert (version.body, version.is_sealed) == ("Hello\n", False)
+
+
+def test_plan_add_lists_the_root_in_the_changelog_and_leaves_version_empty() -> None:
+    """PROMPT.md already has the root's line, and VERSION has no active ID."""
+    prompt_md, _, active = add().plan.operations[:3]
+    assert isinstance(prompt_md, WriteFile)
+    assert isinstance(active, WriteFile)
+
+    assert (
+        f"ROOT -> {NEW_ID} (2025-12-01 10:00 UTC) [initial]: Initial version"
+        in prompt_md.content
+    )
+    assert active.content == ""
+
+
+def test_plan_add_normalizes_newlines_in_the_body() -> None:
+    """CRLF input is stored with LF."""
+    version_file = add(body="a\r\nb\r\n").plan.operations[1]
+
+    assert isinstance(version_file, WriteFile)
+    assert version_file.content.endswith("\n\na\nb\n")
