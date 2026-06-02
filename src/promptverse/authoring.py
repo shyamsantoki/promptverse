@@ -4,6 +4,7 @@ from pathlib import Path
 
 from promptverse.config import CONFIG_FILE, render_config, resolve_dir
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.model import MESSAGE_MAX_LENGTH
 from promptverse.plan import MakeDir, Plan, WriteFile
 
 INIT_LABEL = "init"
@@ -53,3 +54,31 @@ def plan_init(
     if not dir_exists:
         operations.append(MakeDir(prompts_dir))
     return Plan(operations=tuple(operations))
+
+
+def validate_message(message: str) -> str:
+    """Check the message of a new version.
+
+    Args:
+        message: The text given with ``-m``.
+
+    Returns:
+        The message without surrounding spaces.
+
+    Raises:
+        PromptverseError: With ``E_BAD_MESSAGE`` if it is empty, has several lines
+            or is longer than 200 characters.
+    """
+    text = message.strip()
+    if not text or "\n" in text or "\r" in text:
+        raise PromptverseError(
+            ErrorCode.BAD_MESSAGE,
+            "the message must be one non-empty line",
+            ["write what changed in a single short sentence"],
+        )
+    if len(text) > MESSAGE_MAX_LENGTH:
+        raise PromptverseError(
+            ErrorCode.BAD_MESSAGE,
+            f"the message is {len(text)} characters, the limit is {MESSAGE_MAX_LENGTH}",
+        )
+    return text
