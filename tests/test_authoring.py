@@ -10,6 +10,7 @@ from promptverse.authoring import (
     DEFAULT_MESSAGE,
     TEMPLATE_BODY,
     NewPrompt,
+    default_title,
     plan_add,
     plan_init,
     validate_message,
@@ -293,3 +294,19 @@ def test_the_preview_and_the_plan_write_the_same_content() -> None:
     shown = [op.content for op in new.preview.operations if isinstance(op, WriteFile)]
 
     assert built == shown
+
+
+@pytest.mark.parametrize(
+    ("name", "title"),
+    [
+        ("user_onboarding", "user onboarding"),
+        ("support-bot", "support bot"),
+        ("a_b-c", "a b c"),
+        ("x", "x"),
+    ],
+)
+def test_default_title_turns_underscores_and_hyphens_into_spaces(
+    name: str, title: str
+) -> None:
+    """The title is the name made readable."""
+    assert default_title(name) == title
