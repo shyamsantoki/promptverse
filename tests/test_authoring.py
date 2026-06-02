@@ -5,8 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from promptverse.apply import apply_plan
 from promptverse.authoring import (
     DEFAULT_MESSAGE,
+    TEMPLATE_BODY,
     NewPrompt,
     plan_add,
     plan_init,
@@ -18,6 +20,8 @@ from promptverse.frontmatter import parse_document
 from promptverse.model import version_from_document
 from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
 from promptverse.promptdoc import PromptInfo
+from promptverse.store import read_prompt
+from promptverse.validate import validate_prompt
 
 ROOT = Path("/project")
 
@@ -214,3 +218,56 @@ def test_plan_add_normalizes_newlines_in_the_body() -> None:
 
     assert isinstance(version_file, WriteFile)
     assert version_file.content.endswith("\n\na\nb\n")
+
+
+def test_plan_add_refuses_a_prompt_that_already_exists() -> None:
+    """E_PROMPT_EXISTS points at update."""
+    with pytest.raises(PromptverseError) as caught:
+        add(exists=True)
+
+    assert caught.value.code is ErrorCode.PROMPT_EXISTS
+    assert caught.value.message == "a prompt named 'onboarding' already exists"
+    assert caught.value.hints == ("use 'prompt update' to add a version to it",)
+
+
+@pytest.mark.parametrize(
+    ("name", "message", "code"),
+    [
+        ("../x", DEFAULT_MESSAGE, ErrorCode.BAD_NAME),
+        ("Upper", DEFAULT_MESSAGE, ErrorCode.BAD_NAME),
+        ("onboarding", "", ErrorCode.BAD_MESSAGE),
+        ("onboarding", "two\nlines", ErrorCode.BAD_MESSAGE),
+    ],
+)
+def test_plan_add_rejects_a_bad_name_or_message(
+    name: str, message: str, code: ErrorCode
+) -> None:
+    """The name and message are checked before anything is planned."""
+    with pytest.raises(PromptverseError) as caught:
+        add(name, message)
+
+    assert caught.value.code is code
+
+
+def test_the_template_body_is_a_single_todo_line_with_a_placeholder_example() -> None:
+    """New prompts hold this until the author edits them."""
+    dollar = chr(36)
+
+    expected = (
+        f"TODO: write your prompt here. Use {dollar}{{variable_name}} for inputs.\n"
+    )
+
+    assert expected == TEMPLATE_BODY
+
+
+def test_a_planned_prompt_applies_to_disk_and_validates_with_only_no_active(
+    tmp_path: Path,
+) -> None:
+    """Add builds a prompt that loads and validates, apart from W_NO_ACTIVE."""
+    new = add(prompts_dir=tmp_path)
+
+    apply_plan(new.plan, tmp_path)
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["onboarding"]
+    assert [problem.code.value for problem in validate_prompt(state)] == ["W_NO_ACTIVE"]
