@@ -188,3 +188,15 @@ def plan_add(
         version_id=version_id,
         preview=Plan(operations=show, notes=(NO_ACTIVE_NOTE,)),
     )
+
+
+def default_title(name: str) -> str:
+    """Make a display title from a prompt name.
+
+    Args:
+        name: The prompt name, such as ``user_onboarding``.
+
+    Returns:
+        The name with underscores and hyphens turned into spaces.
+    """
+    return name.replace("_", " ").replace("-", " ")
