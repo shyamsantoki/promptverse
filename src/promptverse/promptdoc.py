@@ -7,6 +7,7 @@ from promptverse.changelog import END_MARKER, START_MARKER, update_changelog
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import Document, parse_document, render_document
 from promptverse.model import Version
+from promptverse.placeholders import PLACEHOLDER_NAME
 from promptverse.store import PROMPT_FILE
 
 KNOWN_KEYS = ("name", "purpose", "inputs", "outputs")
@@ -188,3 +189,25 @@ def render_prompt_md(info: PromptInfo, versions: Iterable[Version]) -> str:
     if text is None:
         raise ValueError("the skeleton always holds one pair of changelog markers")
     return text
+
+
+def parse_input_option(text: str) -> PromptInput:
+    """Read one ``--input NAME[:DESC]`` value, or an answer typed at the prompt.
+
+    Args:
+        text: ``name`` or ``name: description``. Only the first colon splits.
+
+    Returns:
+        The input, with the description None when none was given.
+
+    Raises:
+        ValueError: If the name is empty or is not a valid placeholder name, since
+            such an input could never match a variable in a prompt.
+    """
+    name, _, description = text.partition(":")
+    name = name.strip()
+    if not PLACEHOLDER_NAME.fullmatch(name):
+        raise ValueError(
+            f"'{name}' is not a valid input name, use letters, digits and underscores"
+        )
+    return PromptInput(name, description.strip() or None)
