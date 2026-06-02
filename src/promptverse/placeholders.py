@@ -4,7 +4,8 @@ import re
 
 # "$$" is tried first at each position, so it is consumed as a pair and the
 # text after it is literal. That makes "$${x}" plain text, scanned left to right.
-PLACEHOLDER_PATTERN = re.compile(r"\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+PLACEHOLDER_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+PLACEHOLDER_PATTERN = re.compile(rf"\$\$|\$\{{({PLACEHOLDER_NAME.pattern})\}}")
 
 
 def find_placeholders(body: str) -> list[str]:
