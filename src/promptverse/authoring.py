@@ -1,13 +1,18 @@
 """Building the plans for the commands that create and change prompts."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from promptverse.config import CONFIG_FILE, render_config, resolve_dir
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.model import MESSAGE_MAX_LENGTH
+from promptverse.model import (
+    MESSAGE_MAX_LENGTH,
+)
 from promptverse.plan import MakeDir, Plan, WriteFile
 
 INIT_LABEL = "init"
+TEMPLATE_BODY = "TODO: write your prompt here. Use ${variable_name} for inputs.\n"
+DEFAULT_MESSAGE = "Initial version"
 
 
 def plan_init(
@@ -82,3 +87,16 @@ def validate_message(message: str) -> str:
             f"the message is {len(text)} characters, the limit is {MESSAGE_MAX_LENGTH}",
         )
     return text
+
+
+@dataclass(frozen=True)
+class NewPrompt:
+    """What ``prompt add`` is about to create.
+
+    Attributes:
+        plan: The operations that build the prompt directory.
+        version_id: The ID given to the root version.
+    """
+
+    plan: Plan
+    version_id: str
