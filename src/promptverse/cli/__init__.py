@@ -2,6 +2,7 @@
 
 import click
 
+from promptverse.cli.add import add_command
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
 from promptverse.cli.init import init_command
@@ -17,3 +18,4 @@ def main(ctx: click.Context) -> None:
 
 
 main.add_command(init_command)
+main.add_command(add_command)

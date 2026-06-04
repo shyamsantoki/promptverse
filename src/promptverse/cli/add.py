@@ -5,13 +5,21 @@ from pathlib import Path
 
 import click
 
+from promptverse.apply import apply_plan, default_token
 from promptverse.authoring import (
     DEFAULT_MESSAGE,
     TEMPLATE_BODY,
     default_title,
+    plan_add,
+    require_new_prompt,
 )
+from promptverse.cli.env import Environment, is_interactive
+from promptverse.cli.options import common_options, mutating_options
+from promptverse.cli.project import load_project
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.plan import render_plan, show_path
 from promptverse.promptdoc import PromptInfo, PromptInput, parse_input_option
+from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, prompt_path
 
 STDIN_PATH = Path("-")
 
@@ -162,3 +170,76 @@ def _ask_message(message: str | None, interactive: bool) -> str:
     if interactive:
         return str(click.prompt("Message", default=DEFAULT_MESSAGE))
     return DEFAULT_MESSAGE
+
+
+@click.command(name="add")
+@click.option("--name", metavar="NAME", help="Name of the new prompt.")
+@click.option("--title", help="Display title. Defaults to the name with spaces.")
+@click.option("--description", help="What the prompt is for.")
+@click.option(
+    "--input",
+    "inputs",
+    multiple=True,
+    metavar="NAME[:DESC]",
+    help="A variable the prompt takes. Repeat for several.",
+)
+@click.option(
+    "--output", "outputs", multiple=True, help="What the prompt produces. Repeat."
+)
+@click.option("-m", "--message", help="Message of the root version.")
+@click.option(
+    "--from-file",
+    "from_file",
+    type=click.Path(path_type=Path, dir_okay=False, allow_dash=True),
+    help="Read the prompt text from a file, or from standard input with -.",
+)
+@click.option("--text", help="The prompt text.")
+@common_options
+@mutating_options
+@click.pass_obj
+def add_command(
+    env: Environment,
+    name: str | None,
+    title: str | None,
+    description: str | None,
+    inputs: tuple[str, ...],
+    outputs: tuple[str, ...],
+    message: str | None,
+    from_file: Path | None,
+    text: str | None,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+    dry_run: bool,
+    quiet: bool,
+) -> None:
+    """Create a new prompt with a draft root version, PROMPT.md and an empty VERSION."""
+    interactive = is_interactive(env, no_input) and from_file != STDIN_PATH
+    project = load_project(env, config)
+    chosen = _require_name(name, interactive)
+    require_new_prompt(chosen, prompt_path(project.prompts_dir, chosen).exists())
+    info = _collect_info(chosen, interactive, title, description, inputs, outputs)
+    root_message = _ask_message(message, interactive)
+    new = plan_add(
+        project.prompts_dir,
+        chosen,
+        info,
+        root_message,
+        _read_body(from_file, text),
+        env.clock.now(),
+        default_token(),
+        exists=False,
+    )
+    if dry_run:
+        click.echo(render_plan(new.preview, project.root))
+        return
+    apply_plan(new.plan, project.prompts_dir)
+    if quiet:
+        return
+    final = project.prompts_dir / chosen
+    version_path = final / f"{new.version_id}{VERSION_SUFFIX}"
+    click.echo(f"Created prompt '{chosen}'")
+    for path in (final / PROMPT_FILE, version_path, final / ACTIVE_FILE):
+        click.echo(f"  {show_path(path, project.root)}")
+    edited = show_path(version_path, project.root)
+    click.echo(f"Edit {edited}, then run: prompt upgrade --name {chosen}")
