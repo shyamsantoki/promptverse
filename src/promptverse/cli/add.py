@@ -5,6 +5,9 @@ from pathlib import Path
 
 import click
 
+from promptverse.authoring import (
+    TEMPLATE_BODY,
+)
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.promptdoc import PromptInput, parse_input_option
 
@@ -67,3 +70,33 @@ def _parse_inputs(values: Sequence[str]) -> tuple[PromptInput, ...]:
         return tuple(parse_input_option(value) for value in values)
     except ValueError as err:
         raise click.BadParameter(str(err), param_hint="--input") from err
+
+
+def _read_body(from_file: Path | None, text: str | None) -> str:
+    """Pick the body of the new root version.
+
+    Args:
+        from_file: The ``--from-file`` path, where ``-`` means standard input.
+        text: The ``--text`` value.
+
+    Returns:
+        The file or text, or the template body when neither was given.
+
+    Raises:
+        click.UsageError: If both were given.
+        click.BadParameter: If the file cannot be read as UTF-8.
+    """
+    if from_file is not None and text is not None:
+        raise click.UsageError("use either --from-file or --text, not both")
+    if text is not None:
+        return text if text.endswith("\n") or not text else f"{text}\n"
+    if from_file is None:
+        return TEMPLATE_BODY
+    if from_file == STDIN_PATH:
+        return click.get_text_stream("stdin").read()
+    try:
+        return from_file.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as err:
+        raise click.BadParameter(
+            f"cannot read {from_file}: {err}", param_hint="--from-file"
+        ) from err
