@@ -89,3 +89,61 @@ def test_add_writes_the_description_inputs_outputs_and_message_from_options(
     version_text = (directory / f"{NEW_ID}.md").read_text()
     assert "message: First draft\n" in version_text
     assert version_text.endswith("---\n\nAsk the user\n")
+
+
+def test_add_uses_the_name_as_a_readable_default_title(tmp_path: Path) -> None:
+    """Underscores and hyphens become spaces."""
+    project = make_project(tmp_path)
+
+    run_add(project, "--name", "user_onboarding-bot")
+
+    text = (prompt_dir(project, "user_onboarding-bot") / "PROMPT.md").read_text()
+    assert text.startswith("---\nname: user onboarding bot\n---\n")
+
+
+def test_add_reads_the_body_from_a_file(tmp_path: Path) -> None:
+    """--from-file takes the file as it is."""
+    project = make_project(tmp_path)
+    (tmp_path / "body.txt").write_text("From a file\nsecond line\n")
+
+    result = run_add(
+        project, "--name", "onboarding", "--from-file", str(tmp_path / "body.txt")
+    )
+
+    assert result.exit_code == 0
+    version_text = (prompt_dir(project) / f"{NEW_ID}.md").read_text()
+    assert version_text.endswith("---\n\nFrom a file\nsecond line\n")
+
+
+def test_add_reads_the_body_from_standard_input_with_a_dash(tmp_path: Path) -> None:
+    """--from-file - reads stdin, and asks no questions even on a terminal."""
+    project = make_project(tmp_path)
+
+    result = run_add(
+        project,
+        "--name",
+        "onboarding",
+        "--from-file",
+        "-",
+        interactive=True,
+        answers="piped body\n",
+    )
+
+    assert result.exit_code == 0
+    assert "Title" not in result.stdout
+    assert (
+        (prompt_dir(project) / f"{NEW_ID}.md")
+        .read_text()
+        .endswith("---\n\npiped body\n")
+    )
+
+
+def test_add_refuses_both_from_file_and_text(tmp_path: Path) -> None:
+    """The two ways of giving the body are exclusive, and this is a usage error."""
+    project = make_project(tmp_path)
+
+    result = run_add(project, "--name", "x", "--from-file", "a.txt", "--text", "b")
+
+    assert result.exit_code == 2
+    assert "use either --from-file or --text, not both" in result.stderr
+    assert not prompt_dir(project, "x").exists()
