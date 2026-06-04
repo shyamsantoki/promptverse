@@ -6,10 +6,12 @@ from pathlib import Path
 import click
 
 from promptverse.authoring import (
+    DEFAULT_MESSAGE,
     TEMPLATE_BODY,
+    default_title,
 )
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.promptdoc import PromptInput, parse_input_option
+from promptverse.promptdoc import PromptInfo, PromptInput, parse_input_option
 
 STDIN_PATH = Path("-")
 
@@ -100,3 +102,63 @@ def _read_body(from_file: Path | None, text: str | None) -> str:
         raise click.BadParameter(
             f"cannot read {from_file}: {err}", param_hint="--from-file"
         ) from err
+
+
+def _collect_info(
+    name: str,
+    interactive: bool,
+    title: str | None,
+    description: str | None,
+    inputs: Sequence[str],
+    outputs: Sequence[str],
+) -> PromptInfo:
+    """Gather the PROMPT.md description from the options and, when allowed, questions.
+
+    A question is only asked for what the options left out.
+
+    Args:
+        name: The prompt name, which gives the default title.
+        interactive: Whether questions may be asked.
+        title: The ``--title`` value.
+        description: The ``--description`` value.
+        inputs: The ``--input`` values.
+        outputs: The ``--output`` values.
+
+    Returns:
+        The description for the new PROMPT.md.
+    """
+    if interactive:
+        if title is None:
+            title = str(click.prompt("Title", default=default_title(name)))
+        if description is None:
+            description = str(
+                click.prompt("Description", default="", show_default=False)
+            )
+        if not inputs:
+            inputs = _ask_repeated("Input (name: description, blank to finish)")
+        if not outputs:
+            outputs = _ask_repeated("Output (blank to finish)")
+    return PromptInfo(
+        name=title if title is not None else default_title(name),
+        purpose=description or None,
+        inputs=_parse_inputs(inputs),
+        outputs=tuple(outputs),
+        unknown_keys=(),
+    )
+
+
+def _ask_message(message: str | None, interactive: bool) -> str:
+    """Return the root version's message, asking for it when allowed.
+
+    Args:
+        message: The ``-m`` value, or None.
+        interactive: Whether questions may be asked.
+
+    Returns:
+        The message, or ``Initial version`` when none was given or asked for.
+    """
+    if message is not None:
+        return message
+    if interactive:
+        return str(click.prompt("Message", default=DEFAULT_MESSAGE))
+    return DEFAULT_MESSAGE
