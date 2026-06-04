@@ -1,10 +1,12 @@
 """The add command: create a new prompt with a draft root version."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import click
 
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.promptdoc import PromptInput, parse_input_option
 
 STDIN_PATH = Path("-")
 
@@ -47,3 +49,21 @@ def _ask_repeated(label: str) -> list[str]:
         if not answer:
             return answers
         answers.append(answer)
+
+
+def _parse_inputs(values: Sequence[str]) -> tuple[PromptInput, ...]:
+    """Parse ``--input`` values, reporting a bad one as a usage error.
+
+    Args:
+        values: The ``NAME[:DESC]`` texts.
+
+    Returns:
+        The inputs, in order.
+
+    Raises:
+        click.BadParameter: If a value does not start with a usable name.
+    """
+    try:
+        return tuple(parse_input_option(value) for value in values)
+    except ValueError as err:
+        raise click.BadParameter(str(err), param_hint="--input") from err
