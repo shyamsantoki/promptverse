@@ -147,3 +147,59 @@ def test_add_refuses_both_from_file_and_text(tmp_path: Path) -> None:
     assert result.exit_code == 2
     assert "use either --from-file or --text, not both" in result.stderr
     assert not prompt_dir(project, "x").exists()
+
+
+def test_add_without_a_name_and_without_a_terminal_is_an_error(tmp_path: Path) -> None:
+    """E_MISSING_OPTION names the flag, and nothing is created."""
+    project = make_project(tmp_path)
+
+    result = run_add(project)
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "error[E_MISSING_OPTION]: missing required option --name\n"
+        "  hint: pass --name NAME\n"
+    )
+    assert list((project / PROMPTS).iterdir()) == []
+
+
+def test_add_refuses_an_existing_prompt_before_asking_any_question(
+    tmp_path: Path,
+) -> None:
+    """A taken name fails first, so nobody types answers for nothing."""
+    project = make_project(tmp_path)
+    prompt_dir(project).mkdir()
+
+    result = run_add(project, "--name", "onboarding", interactive=True)
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr.startswith(
+        "error[E_PROMPT_EXISTS]: a prompt named 'onboarding'"
+    )
+
+
+def test_add_rejects_a_bad_name_message_or_input_and_creates_nothing(
+    tmp_path: Path,
+) -> None:
+    """Each bad value fails with its own error, and no staging folder is left."""
+    project = make_project(tmp_path)
+
+    bad_name = run_add(project, "--name", "../x")
+    bad_message = run_add(project, "--name", "ok", "-m", "two\nlines")
+    bad_input = run_add(project, "--name", "ok", "--input", "two words")
+
+    assert "E_BAD_NAME" in bad_name.stderr
+    assert "E_BAD_MESSAGE" in bad_message.stderr
+    assert bad_input.exit_code == 2
+    assert "is not a valid input name" in bad_input.stderr
+    assert list((project / PROMPTS).iterdir()) == []
+
+
+def test_add_without_a_project_suggests_init(tmp_path: Path) -> None:
+    """E_NO_CONFIG with the init hint."""
+    result = run_add(tmp_path, "--name", "x")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_CONFIG]" in result.stderr
+    assert "hint: run: prompt init" in result.stderr
