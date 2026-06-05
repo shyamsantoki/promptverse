@@ -203,3 +203,30 @@ def test_add_without_a_project_suggests_init(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "error[E_NO_CONFIG]" in result.stderr
     assert "hint: run: prompt init" in result.stderr
+
+
+def test_add_dry_run_shows_the_final_paths_and_writes_nothing(tmp_path: Path) -> None:
+    """The preview never mentions the staging directory."""
+    project = make_project(tmp_path)
+
+    result = run_add(project, "--name", "onboarding", "--dry-run")
+
+    assert result.exit_code == 0
+    assert result.stdout == (
+        "Planned changes:\n"
+        "  create prompts/onboarding/PROMPT.md\n"
+        f"  create prompts/onboarding/{NEW_ID}.md\n"
+        "  create prompts/onboarding/VERSION\n"
+        "  VERSION stays empty until the first upgrade\n"
+    )
+    assert list((project / PROMPTS).iterdir()) == []
+
+
+def test_add_quiet_prints_nothing(tmp_path: Path) -> None:
+    """-q hides the report but still creates the prompt."""
+    project = make_project(tmp_path)
+
+    result = run_add(project, "--name", "onboarding", "-q")
+
+    assert (result.exit_code, result.stdout, result.stderr) == (0, "", "")
+    assert prompt_dir(project).is_dir()
