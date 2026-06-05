@@ -230,3 +230,73 @@ def test_add_quiet_prints_nothing(tmp_path: Path) -> None:
 
     assert (result.exit_code, result.stdout, result.stderr) == (0, "", "")
     assert prompt_dir(project).is_dir()
+
+
+def test_add_asks_every_question_when_interactive(tmp_path: Path) -> None:
+    """Name, title, description, inputs, outputs and message are all asked."""
+    project = make_project(tmp_path)
+    answers = "mybot\nMy Bot\nA helper bot\nq: The question\n\nA reply\n\nFirst draft\n"
+
+    result = run_add(project, interactive=True, answers=answers)
+
+    assert result.exit_code == 0
+    for question in (
+        "Prompt name",
+        "Title [mybot]",
+        "Description",
+        "Input",
+        "Output",
+        "Message",
+    ):
+        assert question in result.stdout
+    assert (
+        (prompt_dir(project, "mybot") / "PROMPT.md")
+        .read_text()
+        .startswith(
+            "---\nname: My Bot\npurpose: A helper bot\ninputs:\n- name: q\n"
+            "  description: The question\noutputs:\n- A reply\n---\n"
+        )
+    )
+    assert (
+        "message: First draft\n"
+        in (prompt_dir(project, "mybot") / f"{NEW_ID}.md").read_text()
+    )
+
+
+def test_add_accepts_every_default_when_the_answers_are_blank(tmp_path: Path) -> None:
+    """Enter keeps the default title and message and leaves the rest empty."""
+    project = make_project(tmp_path)
+
+    result = run_add(
+        project, "--name", "my-bot", interactive=True, answers="\n\n\n\n\n"
+    )
+
+    assert result.exit_code == 0
+    assert (
+        (prompt_dir(project, "my-bot") / "PROMPT.md")
+        .read_text()
+        .startswith("---\nname: my bot\n---\n")
+    )
+    assert (
+        "message: Initial version\n"
+        in (prompt_dir(project, "my-bot") / f"{NEW_ID}.md").read_text()
+    )
+
+
+def test_add_skips_the_questions_that_options_already_answer(tmp_path: Path) -> None:
+    """Only what is missing is asked, here the description and the lists."""
+    project = make_project(tmp_path)
+
+    result = run_add(
+        project,
+        "--name", "x", "--title", "T", "--input", "a", "--output", "o", "-m", "M",
+        interactive=True,
+        answers="Only this\n",
+    )  # fmt: skip
+
+    assert result.exit_code == 0
+    assert "Title" not in result.stdout
+    assert "Message" not in result.stdout
+    assert (
+        "purpose: Only this\n" in (prompt_dir(project, "x") / "PROMPT.md").read_text()
+    )
