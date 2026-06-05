@@ -8,6 +8,8 @@ from click.testing import CliRunner, Result
 from promptverse.authoring import TEMPLATE_BODY
 from promptverse.cli import main
 from promptverse.config import render_config
+from promptverse.store import read_prompt
+from promptverse.validate import validate_prompt
 
 NEW_ID = "20251201T100000Z"
 PROMPTS = "prompts"
@@ -300,3 +302,15 @@ def test_add_skips_the_questions_that_options_already_answer(tmp_path: Path) -> 
     assert (
         "purpose: Only this\n" in (prompt_dir(project, "x") / "PROMPT.md").read_text()
     )
+
+
+def test_a_prompt_made_by_add_validates_with_only_the_no_active_warning(
+    tmp_path: Path,
+) -> None:
+    """What add writes is accepted by validate, apart from W_NO_ACTIVE."""
+    project = make_project(tmp_path)
+    run_add(project, "--name", "onboarding", "--input", "question")
+
+    state = read_prompt(project / PROMPTS, "onboarding")
+
+    assert [problem.code.value for problem in validate_prompt(state)] == ["W_NO_ACTIVE"]
