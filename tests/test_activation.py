@@ -10,6 +10,7 @@ from promptverse.activation import (
     Command,
     check_direction,
     seal_version,
+    verify_seal,
 )
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, build_graph
@@ -149,3 +150,24 @@ def test_seal_version_leaves_the_other_fields_alone() -> None:
     sealed = seal_version(original, NOW)
 
     assert replace(sealed, sha256=None, sealed_at=None) == original
+
+
+def test_verify_seal_accepts_a_draft_and_an_intact_sealed_version() -> None:
+    """Nothing to check, or a matching hash."""
+    verify_seal(draft())
+    verify_seal(seal_version(draft(), NOW))
+
+
+def test_verify_seal_rejects_a_version_edited_after_sealing() -> None:
+    """E_SEAL_MISMATCH with both ways out."""
+    edited = replace(seal_version(draft(), NOW), body="changed\n")
+
+    with pytest.raises(PromptverseError) as caught:
+        verify_seal(edited)
+
+    assert caught.value.code is ErrorCode.SEAL_MISMATCH
+    assert caught.value.message == f"{SECOND} was edited after it was sealed"
+    assert caught.value.hints == (
+        "create a new version with: prompt update",
+        "or repair the seal with: prompt seal --force",
+    )
