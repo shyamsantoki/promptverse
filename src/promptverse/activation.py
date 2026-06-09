@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import datetime
 from enum import StrEnum
 
+from promptverse.authoring import TEMPLATE_BODY
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import (
     Graph,
@@ -132,4 +133,41 @@ def verify_seal(version: Version) -> None:
                 "create a new version with: prompt update",
                 "or repair the seal with: prompt seal --force",
             ],
+        )
+
+
+def check_draft(version: Version, parent: Version | None, force: bool) -> None:
+    """Check that a draft is ready to become active.
+
+    Args:
+        version: The draft.
+        parent: Its parent, or None for a root or when the parent is missing.
+        force: Whether an unedited copy of the parent may pass. An empty body and
+            the untouched template never can.
+
+    Raises:
+        PromptverseError: With ``E_EMPTY_BODY``, ``E_UNEDITED_TEMPLATE`` or
+            ``E_UNEDITED_COPY``.
+    """
+    body = normalize_newlines(version.body)
+    if not body.strip():
+        raise PromptverseError(
+            ErrorCode.EMPTY_BODY,
+            f"{version.id} has an empty body",
+            ["write the prompt text first"],
+        )
+    if body == TEMPLATE_BODY:
+        raise PromptverseError(
+            ErrorCode.UNEDITED_TEMPLATE,
+            f"{version.id} still holds the template text",
+            ["replace the TODO line with your prompt"],
+        )
+    if force or parent is None:
+        return
+    same_body = body == normalize_newlines(parent.body)
+    if same_body and (version.config or {}) == (parent.config or {}):
+        raise PromptverseError(
+            ErrorCode.UNEDITED_COPY,
+            f"{version.id} is identical to its parent {parent.id}",
+            ["edit the body or config first", "or pass --force to activate it anyway"],
         )
