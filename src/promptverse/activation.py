@@ -1,0 +1,87 @@
+"""Moving the VERSION pointer: direction rules, draft checks and sealing."""
+
+from enum import StrEnum
+
+from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.graph import (
+    Graph,
+    describe_version,
+    is_strict_ancestor,
+    lowest_common_ancestor,
+)
+
+
+class Command(StrEnum):
+    """The two commands that move the VERSION pointer."""
+
+    UPGRADE = "upgrade"
+    DOWNGRADE = "downgrade"
+
+
+def _other(command: Command) -> Command:
+    """Return the opposite command.
+
+    Args:
+        command: Either activation command.
+
+    Returns:
+        ``downgrade`` for ``upgrade`` and the reverse.
+    """
+    return Command.DOWNGRADE if command is Command.UPGRADE else Command.UPGRADE
+
+
+def check_direction(
+    graph: Graph, active: str | None, target: str, command: Command
+) -> None:
+    """Check that a move goes the way its command allows.
+
+    ``upgrade`` may only go to a strict descendant of the active version, and
+    ``downgrade`` only to a strict ancestor. A move to another branch takes two
+    steps, so it is refused with the fork point to go back to first. Moving to the
+    version that is already active is not checked here, the caller reports it.
+
+    Args:
+        graph: The versions of the prompt.
+        active: The active version ID, or None.
+        target: The version to activate.
+        command: The command that was run.
+
+    Raises:
+        PromptverseError: With ``E_NO_ACTIVE`` for a downgrade with nothing active,
+            ``E_WRONG_DIRECTION`` naming the other command, or ``E_NOT_RELATED``
+            naming the common ancestor to go back to.
+    """
+    if active is None:
+        if command is Command.DOWNGRADE:
+            raise PromptverseError(
+                ErrorCode.NO_ACTIVE,
+                "nothing is active, so there is nothing to downgrade from",
+                ["run: prompt upgrade"],
+            )
+        return
+    if target == active:
+        return
+    below = is_strict_ancestor(graph, active, target)
+    above = is_strict_ancestor(graph, target, active)
+    if (command is Command.UPGRADE and below) or (
+        command is Command.DOWNGRADE and above
+    ):
+        return
+    if below or above:
+        where = "below" if below else "above"
+        raise PromptverseError(
+            ErrorCode.WRONG_DIRECTION,
+            f"{target} is {where} the active version, {command} cannot go there",
+            [f"use: prompt {_other(command)} {target}"],
+        )
+    common = lowest_common_ancestor(graph, active, target)
+    hint = (
+        f"downgrade to {describe_version(graph, common)}, then go into the other branch"
+        if common
+        else "the two versions share no ancestor"
+    )
+    raise PromptverseError(
+        ErrorCode.NOT_RELATED,
+        f"{target} is on another branch than the active version {active}",
+        [hint],
+    )
