@@ -9,9 +9,11 @@ from builders import FIRST, SECOND, THIRD, make_version
 from promptverse.activation import (
     Command,
     check_direction,
+    check_draft,
     seal_version,
     verify_seal,
 )
+from promptverse.authoring import TEMPLATE_BODY
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, build_graph
 from promptverse.hashing import compute_hash
@@ -171,3 +173,61 @@ def test_verify_seal_rejects_a_version_edited_after_sealing() -> None:
         "create a new version with: prompt update",
         "or repair the seal with: prompt seal --force",
     )
+
+
+def test_check_draft_accepts_an_edited_draft() -> None:
+    """A changed body passes."""
+    check_draft(draft(), PARENT, force=False)
+
+
+def test_check_draft_accepts_a_changed_config_with_the_same_body() -> None:
+    """Only body and config together make a copy."""
+    check_draft(
+        draft(body="Hello\n", config={"model": "gpt-4o-mini"}), PARENT, force=False
+    )
+
+
+@pytest.mark.parametrize("body", ["", "\n", "   \n\t\n"])
+def test_check_draft_rejects_an_empty_or_blank_body_even_with_force(body: str) -> None:
+    """Nothing can be activated from an empty prompt."""
+    with pytest.raises(PromptverseError) as caught:
+        check_draft(draft(body=body), PARENT, force=True)
+
+    assert caught.value.code is ErrorCode.EMPTY_BODY
+
+
+def test_check_draft_rejects_the_template_text_even_with_force() -> None:
+    """A TODO prompt must be edited first, and --force cannot change that."""
+    for root_or_child in (None, PARENT):
+        with pytest.raises(PromptverseError) as caught:
+            check_draft(draft(body=TEMPLATE_BODY), root_or_child, force=True)
+
+        assert caught.value.code is ErrorCode.UNEDITED_TEMPLATE
+
+
+def test_check_draft_rejects_an_unedited_copy_of_the_parent() -> None:
+    """Identical body and config, with the force hint."""
+    with pytest.raises(PromptverseError) as caught:
+        check_draft(draft(body="Hello\n"), PARENT, force=False)
+
+    assert caught.value.code is ErrorCode.UNEDITED_COPY
+    assert caught.value.message == f"{SECOND} is identical to its parent {FIRST}"
+    assert caught.value.hints[-1] == "or pass --force to activate it anyway"
+
+
+def test_check_draft_compares_the_copy_after_newline_normalization() -> None:
+    """CRLF in the draft does not hide that it equals the parent."""
+    with pytest.raises(PromptverseError) as caught:
+        check_draft(draft(body="Hello\r\n"), PARENT, force=False)
+
+    assert caught.value.code is ErrorCode.UNEDITED_COPY
+
+
+def test_check_draft_lets_force_bypass_the_unedited_copy_check() -> None:
+    """--force is for deliberately re-activating the same text."""
+    check_draft(draft(body="Hello\n"), PARENT, force=True)
+
+
+def test_check_draft_does_not_apply_the_copy_check_to_a_root() -> None:
+    """A root has no parent to copy."""
+    check_draft(make_version(FIRST, None, body="Hello\n"), None, force=False)
