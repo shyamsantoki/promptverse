@@ -1,11 +1,20 @@
 """Tests for moving the VERSION pointer."""
 
+from dataclasses import replace
+from datetime import UTC, datetime
+
 import pytest
 from builders import FIRST, SECOND, THIRD, make_version
 
-from promptverse.activation import Command, check_direction
+from promptverse.activation import (
+    Command,
+    check_direction,
+    seal_version,
+)
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, build_graph
+from promptverse.hashing import compute_hash
+from promptverse.model import Version
 
 FOURTH = "20251203T090000Z"
 
@@ -103,3 +112,40 @@ def test_downgrade_with_nothing_active_is_refused() -> None:
 def test_the_version_that_is_already_active_is_not_judged(command: Command) -> None:
     """The caller reports it as already active, so no direction error here."""
     check_direction(forked_graph(), SECOND, SECOND, command)
+
+
+PARENT = make_version(FIRST, None, body="Hello\n", config={"model": "gpt-4o"})
+NOW = datetime(2025, 12, 4, 16, 30, 0, 500_000, tzinfo=UTC)
+
+
+def draft(
+    body: str = "Hello there\n", config: dict[str, object] | None = None
+) -> Version:
+    """Build a draft child of PARENT."""
+    return make_version(SECOND, FIRST, body=body, config=config or {"model": "gpt-4o"})
+
+
+def test_seal_version_sets_the_hash_and_the_time_to_the_second() -> None:
+    """The hash is of body and config, and the time is in ID format."""
+    sealed = seal_version(draft(), NOW)
+
+    assert sealed.sha256 == compute_hash("Hello there\n", {"model": "gpt-4o"})
+    assert sealed.sealed_at == "20251204T163000Z"
+    assert sealed.is_sealed
+
+
+def test_seal_version_stores_the_body_with_lf_newlines() -> None:
+    """What is hashed is what is written."""
+    sealed = seal_version(draft(body="a\r\nb\r\n"), NOW)
+
+    assert sealed.body == "a\nb\n"
+    assert sealed.sha256 == compute_hash("a\nb\n", {"model": "gpt-4o"})
+
+
+def test_seal_version_leaves_the_other_fields_alone() -> None:
+    """Only the seal fields change."""
+    original = draft()
+
+    sealed = seal_version(original, NOW)
+
+    assert replace(sealed, sha256=None, sealed_at=None) == original
