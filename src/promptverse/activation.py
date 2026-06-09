@@ -110,3 +110,26 @@ def seal_version(version: Version, now: datetime) -> Version:
         sha256=compute_hash(body, version.config),
         sealed_at=format_id(now),
     )
+
+
+def verify_seal(version: Version) -> None:
+    """Check that a sealed version still matches its hash.
+
+    Args:
+        version: The version to check. A draft passes, it has no seal to break.
+
+    Raises:
+        PromptverseError: With ``E_SEAL_MISMATCH`` if the body or config changed
+            after sealing.
+    """
+    if version.sha256 is None:
+        return
+    if compute_hash(version.body, version.config) != version.sha256:
+        raise PromptverseError(
+            ErrorCode.SEAL_MISMATCH,
+            f"{version.id} was edited after it was sealed",
+            [
+                "create a new version with: prompt update",
+                "or repair the seal with: prompt seal --force",
+            ],
+        )
