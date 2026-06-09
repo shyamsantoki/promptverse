@@ -1,5 +1,7 @@
 """Moving the VERSION pointer: direction rules, draft checks and sealing."""
 
+from dataclasses import replace
+from datetime import datetime
 from enum import StrEnum
 
 from promptverse.errors import ErrorCode, PromptverseError
@@ -9,6 +11,9 @@ from promptverse.graph import (
     is_strict_ancestor,
     lowest_common_ancestor,
 )
+from promptverse.hashing import compute_hash, normalize_newlines
+from promptverse.ids import format_id
+from promptverse.model import Version
 
 
 class Command(StrEnum):
@@ -84,4 +89,24 @@ def check_direction(
         ErrorCode.NOT_RELATED,
         f"{target} is on another branch than the active version {active}",
         [hint],
+    )
+
+
+def seal_version(version: Version, now: datetime) -> Version:
+    """Lock a draft with its hash and the time it was sealed.
+
+    Args:
+        version: The draft to seal.
+        now: The current time, timezone-aware.
+
+    Returns:
+        A copy with ``sha256`` and ``sealed_at`` set, and the body normalized the
+        same way the hash sees it.
+    """
+    body = normalize_newlines(version.body)
+    return replace(
+        version,
+        body=body,
+        sha256=compute_hash(body, version.config),
+        sealed_at=format_id(now),
     )
