@@ -1,17 +1,24 @@
 """Turning the target of an upgrade or a downgrade into a version."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from promptverse.activation import Command
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import (
     Graph,
+    ancestors,
     describe_version,
+    follow_children,
+    follow_parents,
     heads,
     reachable_heads,
 )
 from promptverse.resolve import (
     RelativeKind,
+    RelativeTarget,
+    parse_relative,
+    resolve_target,
 )
 
 FORMS = {
@@ -83,3 +90,75 @@ def _head_move(graph: Graph, active: str | None) -> Move:
             [describe_version(graph, head) for head in candidates],
         )
     return Move(candidates[0])
+
+
+def _relative_move(
+    graph: Graph, active: str | None, token: str, target: RelativeTarget
+) -> Move:
+    """Resolve ``head``, ``base``, ``+N`` or ``-N``.
+
+    Args:
+        graph: The versions of the prompt.
+        active: The active version ID, or None.
+        token: What the user typed, for messages.
+        target: The parsed relative target.
+
+    Returns:
+        The version it points at.
+
+    Raises:
+        PromptverseError: If nothing is active for a form that needs it, or the move
+            runs out of tree.
+    """
+    if target.kind is RelativeKind.HEAD:
+        return _head_move(graph, active)
+    if active is None:
+        raise _needs_active(token)
+    if target.kind is RelativeKind.FORWARD:
+        return Move(follow_children(graph, active, target.steps))
+    if target.kind is RelativeKind.BACK:
+        return Move(follow_parents(graph, active, target.steps))
+    above = ancestors(graph, active)
+    if not above:
+        raise PromptverseError(ErrorCode.AT_ROOT, "already at root")
+    return Move(above[-1])
+
+
+def resolve_move(
+    graph: Graph,
+    tags: Mapping[str, str],
+    active: str | None,
+    token: str | None,
+    command: Command,
+) -> Move:
+    """Find the version an upgrade or a downgrade should activate.
+
+    ``upgrade`` understands ``head`` and ``+N`` and defaults to ``head``.
+    ``downgrade`` understands ``base`` and ``-N`` and defaults to ``-1``. Any
+    command also takes an ID, a tag or a unique ID prefix.
+
+    Args:
+        graph: The versions of the prompt.
+        tags: Tag names mapped to version IDs.
+        active: The active version ID, or None.
+        token: The target the user typed, or None for the command's default.
+        command: The command that was run.
+
+    Returns:
+        The version to activate.
+
+    Raises:
+        PromptverseError: With ``E_ACTIVE_MISSING`` if VERSION names no version, or
+            the error of whichever form could not be resolved.
+    """
+    if active is not None and active not in graph.versions:
+        raise PromptverseError(
+            ErrorCode.ACTIVE_MISSING,
+            f"VERSION names {active}, which does not exist",
+            ["run: prompt validate"],
+        )
+    text = token if token is not None else DEFAULT_TARGETS[command]
+    relative = parse_relative(text, FORMS[command])
+    if relative is not None:
+        return _relative_move(graph, active, text, relative)
+    return Move(resolve_target(graph, tags, text))
