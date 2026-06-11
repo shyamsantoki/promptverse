@@ -101,3 +101,61 @@ def test_upgrade_head_of_an_empty_prompt_says_there_are_no_versions() -> None:
         ErrorCode.VERSION_NOT_FOUND,
         "the prompt has no versions",
     )
+
+
+@pytest.mark.parametrize(("token", "expected"), [("+1", SECOND), ("+2", THIRD)])
+def test_upgrade_plus_n_follows_child_links(token: str, expected: str) -> None:
+    """Each step needs exactly one child."""
+    assert move(line_graph(), FIRST, token, Command.UPGRADE) == Move(expected)
+
+
+def test_upgrade_plus_n_reports_a_fork_and_a_missing_child() -> None:
+    """The errors of the graph walk come through."""
+    assert (
+        error_of(forked_graph(), FIRST, "+1", Command.UPGRADE).code
+        is ErrorCode.MULTIPLE_CHILDREN
+    )
+    assert (
+        error_of(line_graph(), THIRD, "+1", Command.UPGRADE).code is ErrorCode.NO_CHILD
+    )
+
+
+@pytest.mark.parametrize("token", ["+1", "-1", "base"])
+def test_relative_forms_need_an_active_version(token: str) -> None:
+    """With nothing active there is nothing to be relative to."""
+    command = Command.UPGRADE if token == "+1" else Command.DOWNGRADE
+
+    error = error_of(line_graph(), None, token, command)
+
+    assert error.code is ErrorCode.NO_ACTIVE
+    assert (
+        error.message
+        == f"'{token}' is relative to the active version, and nothing is active"
+    )
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [(None, SECOND), ("-1", SECOND), ("-2", FIRST), ("base", FIRST)],
+)
+def test_downgrade_defaults_to_the_parent_and_understands_minus_n_and_base(
+    token: str | None, expected: str
+) -> None:
+    """The default is one step back."""
+    assert move(line_graph(), THIRD, token, Command.DOWNGRADE) == Move(expected)
+
+
+@pytest.mark.parametrize("token", [None, "-1", "-2", "base"])
+def test_downgrade_at_or_past_the_root_is_an_error(token: str | None) -> None:
+    """E_AT_ROOT whichever way it is asked for."""
+    error = error_of(line_graph(), FIRST, token, Command.DOWNGRADE)
+
+    assert (error.code, error.message) == (ErrorCode.AT_ROOT, "already at root")
+
+
+def test_downgrade_minus_n_past_the_root_is_an_error() -> None:
+    """Asking for more steps than there are."""
+    assert (
+        error_of(line_graph(), SECOND, "-2", Command.DOWNGRADE).code
+        is ErrorCode.AT_ROOT
+    )
