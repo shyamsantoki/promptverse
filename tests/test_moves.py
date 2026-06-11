@@ -91,3 +91,13 @@ def test_upgrade_head_with_nothing_active_and_a_fork_is_ambiguous() -> None:
         error_of(forked_graph(), None, None, Command.UPGRADE).code
         is ErrorCode.MULTIPLE_HEADS
     )
+
+
+def test_upgrade_head_of_an_empty_prompt_says_there_are_no_versions() -> None:
+    """Nothing to go to."""
+    error = error_of(build_graph([]), None, "head", Command.UPGRADE)
+
+    assert (error.code, error.message) == (
+        ErrorCode.VERSION_NOT_FOUND,
+        "the prompt has no versions",
+    )
