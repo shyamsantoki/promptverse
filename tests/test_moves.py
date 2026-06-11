@@ -159,3 +159,42 @@ def test_downgrade_minus_n_past_the_root_is_an_error() -> None:
         error_of(line_graph(), SECOND, "-2", Command.DOWNGRADE).code
         is ErrorCode.AT_ROOT
     )
+
+
+@pytest.mark.parametrize(
+    ("token", "command"),
+    [
+        ("base", Command.UPGRADE),
+        ("-1", Command.UPGRADE),
+        ("head", Command.DOWNGRADE),
+        ("+1", Command.DOWNGRADE),
+    ],
+)
+def test_a_relative_form_in_the_wrong_command_is_just_an_unknown_target(
+    token: str, command: Command
+) -> None:
+    """Only the command's own forms are special."""
+    assert (
+        error_of(line_graph(), SECOND, token, command).code
+        is ErrorCode.VERSION_NOT_FOUND
+    )
+
+
+@pytest.mark.parametrize("command", [Command.UPGRADE, Command.DOWNGRADE])
+def test_plain_targets_resolve_by_id_prefix_and_tag(command: Command) -> None:
+    """IDs, a .md name, a unique prefix and tags work in both commands."""
+    graph = line_graph()
+    tags = {"prod": SECOND}
+
+    assert move(graph, SECOND, FIRST, command, tags) == Move(FIRST)
+    assert move(graph, SECOND, f"{THIRD}.md", command, tags) == Move(THIRD)
+    assert move(graph, SECOND, "20251202", command, tags) == Move(THIRD)
+    assert move(graph, FIRST, "prod", command, tags) == Move(SECOND)
+
+
+def test_an_active_version_that_does_not_exist_is_reported_first() -> None:
+    """VERSION naming nothing stops every move."""
+    error = error_of(line_graph(), FIFTH, "head", Command.UPGRADE)
+
+    assert error.code is ErrorCode.ACTIVE_MISSING
+    assert error.message == f"VERSION names {FIFTH}, which does not exist"
