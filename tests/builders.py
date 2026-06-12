@@ -5,9 +5,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from promptverse.cli.env import Environment
+from promptverse.config import render_config
+from promptverse.frontmatter import render_document
 from promptverse.hashing import compute_hash
 from promptverse.ids import FixedClock
-from promptverse.model import Version
+from promptverse.model import Version, version_to_document
+from promptverse.pointers import render_active, render_tags
+from promptverse.promptdoc import PromptInfo, render_prompt_md
 from promptverse.store import LoadProblem, PromptState
 
 FIRST = "20251130T190234Z"
@@ -81,3 +85,37 @@ def make_environment(
         stdout_encoding="utf-8",
         zone=None,
     )
+
+
+def make_project(root: Path, directory: str = "prompts") -> Path:
+    """Create a project folder with a config and an empty prompts directory."""
+    (root / "prompts.toml").write_text(render_config(directory), encoding="utf-8")
+    (root / directory).mkdir(exist_ok=True)
+    return root
+
+
+def write_prompt(
+    prompts_dir: Path,
+    name: str,
+    versions: Sequence[Version],
+    *,
+    active: str | None = None,
+    tags: Mapping[str, str] | None = None,
+    info: PromptInfo | None = None,
+) -> Path:
+    """Write a prompt to disk from in-memory versions and return its directory.
+
+    PROMPT.md is generated with a current changelog, so the result validates clean
+    unless the arguments make it otherwise.
+    """
+    directory = prompts_dir / name
+    directory.mkdir(parents=True)
+    for version in versions:
+        text = render_document(version_to_document(version))
+        (directory / f"{version.id}.md").write_text(text, encoding="utf-8")
+    (directory / "VERSION").write_text(render_active(active), encoding="utf-8")
+    if tags:
+        (directory / "TAGS").write_text(render_tags(tags), encoding="utf-8")
+    prompt_md = render_prompt_md(info or PromptInfo(None, None, (), (), ()), versions)
+    (directory / "PROMPT.md").write_text(prompt_md, encoding="utf-8")
+    return directory
