@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from builders import make_environment
 
-from promptverse.cli.project import choose_prompt, load_project
+from promptverse.cli.project import choose_prompt, load_project, load_prompt
 from promptverse.config import Config, load_config, render_config
 from promptverse.errors import ErrorCode, PromptverseError
 
@@ -117,3 +117,38 @@ def test_choose_prompt_never_guesses_without_input_even_for_one_prompt(
         choose_prompt(env, project, None, no_input=True)
 
     assert caught.value.hints[-1] == "prompts: onboarding"
+
+
+def test_choose_prompt_suggests_add_when_there_are_no_prompts(tmp_path: Path) -> None:
+    """An empty project points at the add command."""
+    project = project_with(tmp_path)
+
+    with pytest.raises(PromptverseError) as caught:
+        choose_prompt(
+            make_environment(tmp_path, interactive=True), project, None, False
+        )
+
+    assert caught.value.hints[-1] == "no prompts yet, run: prompt add"
+
+
+def test_load_prompt_reads_the_chosen_prompt(tmp_path: Path) -> None:
+    """The state carries the name and path of the prompt."""
+    project = project_with(tmp_path, "onboarding")
+
+    state = load_prompt(make_environment(tmp_path), project, "onboarding", False)
+
+    assert (state.name, state.path) == (
+        "onboarding",
+        tmp_path / "prompts" / "onboarding",
+    )
+
+
+def test_load_prompt_reports_a_prompt_that_does_not_exist(tmp_path: Path) -> None:
+    """E_PROMPT_NOT_FOUND lists the prompts that do."""
+    project = project_with(tmp_path, "onboarding")
+
+    with pytest.raises(PromptverseError) as caught:
+        load_prompt(make_environment(tmp_path), project, "nope", False)
+
+    assert caught.value.code is ErrorCode.PROMPT_NOT_FOUND
+    assert caught.value.hints == ("existing prompts: onboarding",)
