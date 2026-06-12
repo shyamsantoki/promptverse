@@ -2,8 +2,12 @@
 
 from pathlib import Path
 
-from promptverse.cli.env import Environment
+import click
+
+from promptverse.cli.env import Environment, is_interactive
 from promptverse.config import Config, find_config, load_config
+from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.store import PromptState, list_prompt_names, read_prompt
 
 
 def load_project(env: Environment, config: Path | None) -> Config:
@@ -23,3 +27,61 @@ def load_project(env: Environment, config: Path | None) -> Config:
         PromptverseError: If no config is found or it is not valid.
     """
     return load_config(find_config(env.cwd, config, env.environ))
+
+
+def choose_prompt(
+    env: Environment, project: Config, name: str | None, no_input: bool
+) -> str:
+    """Pick the prompt a command works on.
+
+    ``--name`` wins. Without it, a terminal and exactly one prompt means that
+    prompt is used, with a note on stderr so stdout stays clean for scripts.
+    Anything else is an error that lists the prompts.
+
+    Args:
+        env: The process facts.
+        project: The loaded project.
+        name: The ``--name`` value, or None.
+        no_input: Whether ``--no-input`` was given.
+
+    Returns:
+        The prompt name. It is not checked to exist here.
+
+    Raises:
+        PromptverseError: With ``E_NAME_REQUIRED`` when no name can be chosen.
+    """
+    if name is not None:
+        return name
+    names = list_prompt_names(project.prompts_dir)
+    if len(names) == 1 and is_interactive(env, no_input):
+        click.echo(f"Using prompt '{names[0]}'", err=True)
+        return names[0]
+    hint = (
+        f"prompts: {', '.join(names)}" if names else "no prompts yet, run: prompt add"
+    )
+    raise PromptverseError(
+        ErrorCode.NAME_REQUIRED,
+        "missing required option --name",
+        ["pass --name NAME", hint],
+    )
+
+
+def load_prompt(
+    env: Environment, project: Config, name: str | None, no_input: bool
+) -> PromptState:
+    """Choose a prompt and read it from disk.
+
+    Args:
+        env: The process facts.
+        project: The loaded project.
+        name: The ``--name`` value, or None.
+        no_input: Whether ``--no-input`` was given.
+
+    Returns:
+        The prompt as read, which may have load problems. Commands that change
+        files call ``ensure_loadable`` on it.
+
+    Raises:
+        PromptverseError: If no name can be chosen or the prompt does not exist.
+    """
+    return read_prompt(project.prompts_dir, choose_prompt(env, project, name, no_input))
