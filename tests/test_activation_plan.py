@@ -2,18 +2,24 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from builders import FIRST, SECOND, make_state, make_version
 
 from promptverse.activation import Activation, Command, Move, plan_activation
-from promptverse.authoring import TEMPLATE_BODY
+from promptverse.apply import apply_plan
+from promptverse.authoring import TEMPLATE_BODY, plan_add
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
+from promptverse.graph import build_graph
 from promptverse.hashing import compute_hash
 from promptverse.model import version_from_document
+from promptverse.moves import resolve_move
 from promptverse.plan import Operation, WriteFile
-from promptverse.store import PromptState
+from promptverse.promptdoc import PromptInfo
+from promptverse.store import PromptState, read_prompt
+from promptverse.validate import validate_prompt
 
 NOW = datetime(2025, 12, 4, 16, 30, 0, tzinfo=UTC)
 DOLLAR = chr(36)
@@ -161,3 +167,73 @@ def test_an_unedited_copy_needs_force() -> None:
 
     assert caught.value.code is ErrorCode.UNEDITED_COPY
     assert forced.summary == f"upgrade: {FIRST} -> {SECOND} (sealed)"
+
+
+def prompt_md_with_inputs(*names: str) -> str:
+    """Build a PROMPT.md that declares the given inputs."""
+    lines = "".join(f"  - name: {name}\n" for name in names)
+    markers = "<!-- changelog:start -->\n<!-- changelog:end -->\n"
+    return f"---\ninputs:\n{lines}---\n\n{markers}"
+
+
+def test_placeholders_missing_from_the_inputs_become_warnings() -> None:
+    """Warnings do not stop the move."""
+    body = f"Ask {DOLLAR}{{question}} in a {DOLLAR}{{tone}} tone\n"
+    state = make_state(
+        make_version(FIRST, None, body=body),
+        prompt_md=prompt_md_with_inputs("question"),
+    )
+
+    result = activate(state, FIRST)
+
+    assert result.changed is True
+    assert result.warnings == (
+        "the body uses the placeholder 'tone', which is not listed under inputs",
+    )
+
+
+@pytest.mark.parametrize(
+    "prompt_md",
+    [
+        None,
+        prompt_md_with_inputs(),
+        "no front matter at all",
+        prompt_md_with_inputs("question"),
+    ],
+)
+def test_no_input_warnings_without_declared_inputs_a_readable_file_or_a_match(
+    prompt_md: str | None,
+) -> None:
+    """Nothing to compare against, or everything matches."""
+    body = f"Ask {DOLLAR}{{question}}\n"
+    state = make_state(make_version(FIRST, None, body=body), prompt_md=prompt_md)
+
+    assert activate(state, FIRST).warnings == ()
+
+
+def test_a_prompt_activated_on_disk_validates_clean(tmp_path: Path) -> None:
+    """Add, edit, upgrade and validate: the whole cycle leaves nothing to report."""
+    new = plan_add(
+        tmp_path,
+        "onboarding",
+        PromptInfo(None, None, (), (), ()),
+        "Initial version",
+        "TODO\n",
+        NOW,
+        "t1",
+        exists=False,
+    )
+    apply_plan(new.plan, tmp_path)
+    version_file = tmp_path / "onboarding" / f"{new.version_id}.md"
+    version_file.write_text(version_file.read_text().replace("TODO", "Hello there"))
+
+    state = read_prompt(tmp_path, "onboarding")
+    graph = build_graph(state.versions.values())
+    move = resolve_move(graph, state.tags, state.active, None, Command.UPGRADE)
+    result = plan_activation(state, move, Command.UPGRADE, NOW, force=False)
+    apply_plan(result.plan, tmp_path)
+
+    reread = read_prompt(tmp_path, "onboarding")
+    assert reread.active == new.version_id
+    assert reread.versions[new.version_id].is_sealed
+    assert validate_prompt(reread) == []
