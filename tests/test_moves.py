@@ -3,10 +3,10 @@
 import pytest
 from builders import FIRST, SECOND, THIRD, make_version
 
-from promptverse.activation import Command
+from promptverse.activation import Command, Move
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, build_graph
-from promptverse.moves import Move, resolve_move
+from promptverse.moves import resolve_move
 
 FOURTH = "20251203T090000Z"
 FIFTH = "20251204T090000Z"

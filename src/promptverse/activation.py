@@ -1,6 +1,6 @@
 """Moving the VERSION pointer: direction rules, draft checks and sealing."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -22,6 +22,20 @@ class Command(StrEnum):
 
     UPGRADE = "upgrade"
     DOWNGRADE = "downgrade"
+
+
+@dataclass(frozen=True)
+class Move:
+    """The version a command is going to activate.
+
+    Attributes:
+        target: The version ID.
+        note: A message to print when there is nothing to do, such as
+            ``already at head``. None for a normal move.
+    """
+
+    target: str
+    note: str | None = None
 
 
 def _other(command: Command) -> Command:

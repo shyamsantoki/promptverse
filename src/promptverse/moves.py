@@ -1,9 +1,8 @@
 """Turning the target of an upgrade or a downgrade into a version."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 
-from promptverse.activation import Command
+from promptverse.activation import Command, Move
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import (
     Graph,
@@ -26,20 +25,6 @@ FORMS = {
     Command.DOWNGRADE: frozenset({RelativeKind.BASE, RelativeKind.BACK}),
 }
 DEFAULT_TARGETS = {Command.UPGRADE: "head", Command.DOWNGRADE: "-1"}
-
-
-@dataclass(frozen=True)
-class Move:
-    """The version a command is going to activate.
-
-    Attributes:
-        target: The version ID.
-        note: A message to print when there is nothing to do, such as
-            ``already at head``. None for a normal move.
-    """
-
-    target: str
-    note: str | None = None
 
 
 def _needs_active(token: str) -> PromptverseError:
