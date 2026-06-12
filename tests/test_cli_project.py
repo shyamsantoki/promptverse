@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from builders import make_environment
 
-from promptverse.cli.project import load_project
-from promptverse.config import render_config
+from promptverse.cli.project import choose_prompt, load_project
+from promptverse.config import Config, load_config, render_config
 from promptverse.errors import ErrorCode, PromptverseError
 
 
@@ -53,3 +53,67 @@ def test_load_project_fails_with_a_hint_to_run_init_when_nothing_is_found(
 
     assert caught.value.code is ErrorCode.NO_CONFIG
     assert caught.value.hints == ("run: prompt init",)
+
+
+def project_with(tmp_path: Path, *names: str) -> Config:
+    """Create a project holding empty prompt directories with the given names."""
+    (tmp_path / "prompts.toml").write_text(render_config("prompts"))
+    for name in names:
+        (tmp_path / "prompts" / name).mkdir(parents=True)
+    (tmp_path / "prompts").mkdir(exist_ok=True)
+    return load_config(tmp_path / "prompts.toml")
+
+
+def test_choose_prompt_uses_the_name_option_without_looking_at_the_disk(
+    tmp_path: Path,
+) -> None:
+    """--name is taken as given, and existence is checked later."""
+    project = project_with(tmp_path)
+
+    assert (
+        choose_prompt(make_environment(tmp_path), project, "anything", False)
+        == "anything"
+    )
+
+
+def test_choose_prompt_uses_the_only_prompt_on_a_terminal_and_says_so_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The note goes to stderr so stdout stays usable by scripts."""
+    project = project_with(tmp_path, "onboarding")
+
+    chosen = choose_prompt(
+        make_environment(tmp_path, interactive=True), project, None, False
+    )
+
+    captured = capsys.readouterr()
+    assert chosen == "onboarding"
+    assert (captured.out, captured.err) == ("", "Using prompt 'onboarding'\n")
+
+
+def test_choose_prompt_lists_the_names_when_several_exist(tmp_path: Path) -> None:
+    """E_NAME_REQUIRED shows the choices."""
+    project = project_with(tmp_path, "beta", "alpha")
+
+    with pytest.raises(PromptverseError) as caught:
+        choose_prompt(
+            make_environment(tmp_path, interactive=True), project, None, False
+        )
+
+    assert caught.value.code is ErrorCode.NAME_REQUIRED
+    assert caught.value.message == "missing required option --name"
+    assert caught.value.hints == ("pass --name NAME", "prompts: alpha, beta")
+
+
+@pytest.mark.parametrize("interactive", [False, True])
+def test_choose_prompt_never_guesses_without_input_even_for_one_prompt(
+    tmp_path: Path, interactive: bool
+) -> None:
+    """Non-interactive runs always need --name, which keeps scripts predictable."""
+    project = project_with(tmp_path, "onboarding")
+    env = make_environment(tmp_path, interactive=interactive)
+
+    with pytest.raises(PromptverseError) as caught:
+        choose_prompt(env, project, None, no_input=True)
+
+    assert caught.value.hints[-1] == "prompts: onboarding"
