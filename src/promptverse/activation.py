@@ -15,6 +15,10 @@ from promptverse.graph import (
 from promptverse.hashing import compute_hash, normalize_newlines
 from promptverse.ids import format_id
 from promptverse.model import Version
+from promptverse.placeholders import find_placeholders
+from promptverse.plan import Plan
+from promptverse.promptdoc import parse_prompt_info
+from promptverse.store import PROMPT_FILE, PromptState
 
 
 class Command(StrEnum):
@@ -185,3 +189,50 @@ def check_draft(version: Version, parent: Version | None, force: bool) -> None:
             f"{version.id} is identical to its parent {parent.id}",
             ["edit the body or config first", "or pass --force to activate it anyway"],
         )
+
+
+@dataclass(frozen=True)
+class Activation:
+    """What an upgrade or a downgrade is going to do.
+
+    Attributes:
+        plan: The files to write. Empty when there is nothing to do.
+        summary: The line to print, such as ``upgrade: none -> <id> (sealed)``, or
+            ``already active``.
+        changed: Whether anything will be written.
+        warnings: Notes to print to stderr that do not stop the move.
+    """
+
+    plan: Plan
+    summary: str
+    changed: bool
+    warnings: tuple[str, ...] = ()
+
+
+def _input_warnings(state: PromptState, version: Version) -> tuple[str, ...]:
+    """List placeholders in a body that PROMPT.md does not declare as inputs.
+
+    Nothing is reported when PROMPT.md is missing, unreadable or declares no
+    inputs, because a broken description must not stop an activation.
+
+    Args:
+        state: The prompt as read from disk.
+        version: The version being activated.
+
+    Returns:
+        One warning per undeclared placeholder, in order of first use.
+    """
+    if state.prompt_md is None:
+        return ()
+    try:
+        info = parse_prompt_info(state.prompt_md, PROMPT_FILE)
+    except PromptverseError:
+        return ()
+    if not info.inputs:
+        return ()
+    declared = {item.name for item in info.inputs}
+    return tuple(
+        f"the body uses the placeholder '{name}', which is not listed under inputs"
+        for name in find_placeholders(version.body)
+        if name not in declared
+    )
