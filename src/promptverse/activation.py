@@ -6,19 +6,22 @@ from enum import StrEnum
 
 from promptverse.authoring import TEMPLATE_BODY
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.frontmatter import render_document
 from promptverse.graph import (
     Graph,
+    build_graph,
     describe_version,
     is_strict_ancestor,
     lowest_common_ancestor,
 )
 from promptverse.hashing import compute_hash, normalize_newlines
 from promptverse.ids import format_id
-from promptverse.model import Version
+from promptverse.model import Version, version_to_document
 from promptverse.placeholders import find_placeholders
-from promptverse.plan import Plan
+from promptverse.plan import Plan, WriteFile
+from promptverse.pointers import render_active
 from promptverse.promptdoc import parse_prompt_info
-from promptverse.store import PROMPT_FILE, PromptState
+from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, PromptState
 
 
 class Command(StrEnum):
@@ -235,4 +238,52 @@ def _input_warnings(state: PromptState, version: Version) -> tuple[str, ...]:
         f"the body uses the placeholder '{name}', which is not listed under inputs"
         for name in find_placeholders(version.body)
         if name not in declared
+    )
+
+
+def plan_activation(
+    state: PromptState, move: Move, command: Command, now: datetime, *, force: bool
+) -> Activation:
+    """Plan the activation of a version: check it, seal it if needed, move VERSION.
+
+    Args:
+        state: The prompt as read from disk. It must have loaded cleanly.
+        move: The version to activate, from ``resolve_move``.
+        command: The command that was run.
+        now: The current time, which becomes ``sealed_at`` of a draft.
+        force: Whether an unedited copy of the parent may be activated.
+
+    Returns:
+        The plan and the summary line. A move to the active version changes nothing.
+
+    Raises:
+        PromptverseError: If the direction is wrong, a sealed version was edited, or
+            a draft is not ready.
+    """
+    active = state.active
+    if move.target == active:
+        return Activation(Plan(), move.note or "already active", False)
+    graph = build_graph(state.versions.values())
+    target = state.versions[move.target]
+    check_direction(graph, active, target.id, command)
+    verify_seal(target)
+    operations: list[WriteFile] = []
+    sealed_now = not target.is_sealed
+    if sealed_now:
+        parent = state.versions.get(target.parent) if target.parent else None
+        check_draft(target, parent, force)
+        target = seal_version(target, now)
+        path = state.path / f"{target.id}{VERSION_SUFFIX}"
+        operations.append(
+            WriteFile(path, render_document(version_to_document(target)), is_new=False)
+        )
+    operations.append(
+        WriteFile(state.path / ACTIVE_FILE, render_active(target.id), is_new=False)
+    )
+    arrow = f"{active or 'none'} -> {target.id}"
+    return Activation(
+        plan=Plan(operations=tuple(operations)),
+        summary=f"{command}: {arrow}{' (sealed)' if sealed_now else ''}",
+        changed=True,
+        warnings=_input_warnings(state, target),
     )
