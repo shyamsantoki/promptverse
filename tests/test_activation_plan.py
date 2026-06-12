@@ -2,9 +2,11 @@
 
 from datetime import UTC, datetime
 
+import pytest
 from builders import FIRST, SECOND, make_state, make_version
 
 from promptverse.activation import Activation, Command, Move, plan_activation
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
 from promptverse.hashing import compute_hash
 from promptverse.model import version_from_document
@@ -76,3 +78,41 @@ def test_downgrading_onto_a_draft_ancestor_seals_it_first() -> None:
 
     assert result.summary == f"downgrade: {SECOND} -> {FIRST} (sealed)"
     assert set(written(result.plan.operations)) == {f"{FIRST}.md", "VERSION"}
+
+
+def test_moving_to_the_active_version_changes_nothing() -> None:
+    """The plan is empty and the summary says so."""
+    state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
+
+    result = activate(state, FIRST)
+
+    assert (result.summary, result.changed, result.plan.operations) == (
+        "already active",
+        False,
+        (),
+    )
+
+
+def test_a_note_from_the_move_replaces_already_active() -> None:
+    """``already at head`` is what the user sees at a head."""
+    state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
+
+    result = plan_activation(
+        state, Move(FIRST, "already at head"), Command.UPGRADE, NOW, force=False
+    )
+
+    assert (result.summary, result.changed) == ("already at head", False)
+
+
+def test_a_move_in_the_wrong_direction_is_refused() -> None:
+    """The direction check runs before anything is planned."""
+    state = make_state(
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, sealed=True),
+        active=SECOND,
+    )
+
+    with pytest.raises(PromptverseError) as caught:
+        activate(state, FIRST, Command.UPGRADE)
+
+    assert caught.value.code is ErrorCode.WRONG_DIRECTION
