@@ -1,11 +1,13 @@
 """Tests for planning an upgrade or a downgrade."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 from builders import FIRST, SECOND, make_state, make_version
 
 from promptverse.activation import Activation, Command, Move, plan_activation
+from promptverse.authoring import TEMPLATE_BODY
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
 from promptverse.hashing import compute_hash
@@ -116,3 +118,46 @@ def test_a_move_in_the_wrong_direction_is_refused() -> None:
         activate(state, FIRST, Command.UPGRADE)
 
     assert caught.value.code is ErrorCode.WRONG_DIRECTION
+
+
+def test_a_sealed_version_edited_by_hand_is_refused() -> None:
+    """E_SEAL_MISMATCH stops the move before VERSION changes."""
+    tampered = replace(make_version(FIRST, None, sealed=True), body="edited\n")
+
+    with pytest.raises(PromptverseError) as caught:
+        activate(make_state(tampered), FIRST)
+
+    assert caught.value.code is ErrorCode.SEAL_MISMATCH
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ("", ErrorCode.EMPTY_BODY),
+        (TEMPLATE_BODY, ErrorCode.UNEDITED_TEMPLATE),
+    ],
+)
+def test_a_draft_that_is_empty_or_still_the_template_is_refused(
+    body: str, code: ErrorCode
+) -> None:
+    """The draft checks apply to the root too."""
+    with pytest.raises(PromptverseError) as caught:
+        activate(make_state(make_version(FIRST, None, body=body)), FIRST)
+
+    assert caught.value.code is code
+
+
+def test_an_unedited_copy_needs_force() -> None:
+    """The same body and config as the parent is refused, until forced."""
+    state = make_state(
+        make_version(FIRST, None, body="Hello\n", sealed=True),
+        make_version(SECOND, FIRST, body="Hello\n"),
+        active=FIRST,
+    )
+
+    with pytest.raises(PromptverseError) as caught:
+        activate(state, SECOND)
+    forced = activate(state, SECOND, force=True)
+
+    assert caught.value.code is ErrorCode.UNEDITED_COPY
+    assert forced.summary == f"upgrade: {FIRST} -> {SECOND} (sealed)"
