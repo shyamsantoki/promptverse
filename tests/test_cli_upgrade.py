@@ -101,3 +101,30 @@ def test_upgrade_plus_one_and_an_explicit_target_work(tmp_path: Path) -> None:
 
     assert step.stdout == f"upgrade: {FIRST} -> {SECOND}\n"
     assert jump.stdout == f"upgrade: {SECOND} -> {THIRD}\n"
+
+
+def test_upgrade_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None:
+    """The summary and the files that would change."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+    before = file_text(project, f"{FIRST}.md")
+
+    result = run_cli(project, "upgrade", "--name", "bot", "--dry-run")
+
+    assert result.stdout == (
+        f"upgrade: none -> {FIRST} (sealed)\n"
+        "Planned changes:\n"
+        f"  change prompts/bot/{FIRST}.md\n"
+        "  change prompts/bot/VERSION\n"
+    )
+    assert file_text(project, f"{FIRST}.md") == before
+    assert file_text(project, "VERSION") == ""
+
+
+def test_upgrade_quiet_prints_nothing_but_still_activates(tmp_path: Path) -> None:
+    """-q hides the summary line."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "upgrade", "--name", "bot", "-q")
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert file_text(project, "VERSION") == f"{FIRST}\n"
