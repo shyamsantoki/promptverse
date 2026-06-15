@@ -4,6 +4,8 @@ from pathlib import Path
 
 from builders import (
     FIRST,
+    SECOND,
+    THIRD,
     make_environment,
     make_project,
     make_version,
@@ -55,3 +57,47 @@ def test_upgrade_seals_the_first_draft_and_activates_it(tmp_path: Path) -> None:
     assert file_text(project, "VERSION") == f"{FIRST}\n"
     assert f"sealed_at: {SEALED_NOW}\n" in file_text(project, f"{FIRST}.md")
     assert "sha256: " in file_text(project, f"{FIRST}.md")
+
+
+def test_upgrade_goes_to_the_head_by_default_and_seals_it(tmp_path: Path) -> None:
+    """A draft child at the end of a line becomes active."""
+    project = setup(
+        tmp_path,
+        [
+            make_version(FIRST, None, sealed=True),
+            make_version(SECOND, FIRST, body="New\n"),
+        ],
+        active=FIRST,
+    )
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert result.stdout == f"upgrade: {FIRST} -> {SECOND} (sealed)\n"
+    assert file_text(project, "VERSION") == f"{SECOND}\n"
+
+
+def test_upgrade_at_the_head_says_so_and_changes_nothing(tmp_path: Path) -> None:
+    """Exit 0, no writes."""
+    project = setup(tmp_path, [make_version(FIRST, None, sealed=True)], active=FIRST)
+    before = file_text(project, "VERSION")
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert (result.exit_code, result.stdout) == (0, "already at head\n")
+    assert file_text(project, "VERSION") == before
+
+
+def test_upgrade_plus_one_and_an_explicit_target_work(tmp_path: Path) -> None:
+    """+N and an ID prefix are both accepted as TARGET."""
+    versions = [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, body="Two\n", sealed=True),
+        make_version(THIRD, SECOND, body="Three\n", sealed=True),
+    ]
+    project = setup(tmp_path, versions, active=FIRST)
+
+    step = run_cli(project, "upgrade", "+1", "--name", "bot")
+    jump = run_cli(project, "upgrade", "20251202", "--name", "bot")
+
+    assert step.stdout == f"upgrade: {FIRST} -> {SECOND}\n"
+    assert jump.stdout == f"upgrade: {SECOND} -> {THIRD}\n"
