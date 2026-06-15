@@ -259,3 +259,36 @@ def test_upgrade_refuses_a_prompt_with_a_broken_version_file(tmp_path: Path) -> 
     assert result.exit_code == 1
     assert "error[E_FRONTMATTER]" in result.stderr
     assert file_text(project, "VERSION") == ""
+
+
+def test_upgrade_needs_a_name_when_not_interactive(tmp_path: Path) -> None:
+    """Even with one prompt, a script must say which."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "upgrade")
+
+    assert result.exit_code == 1
+    assert "error[E_NAME_REQUIRED]" in result.stderr
+    assert "hint: prompts: bot" in result.stderr
+
+
+def test_upgrade_uses_the_only_prompt_on_a_terminal(tmp_path: Path) -> None:
+    """The choice is announced on stderr."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "upgrade", interactive=True)
+
+    assert result.exit_code == 0
+    assert result.stderr == "Using prompt 'bot'\n"
+    assert result.stdout == f"upgrade: none -> {FIRST} (sealed)\n"
+
+
+def test_upgrade_reports_a_prompt_that_does_not_exist(tmp_path: Path) -> None:
+    """E_PROMPT_NOT_FOUND lists the existing prompts."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "upgrade", "--name", "other")
+
+    assert result.exit_code == 1
+    assert "error[E_PROMPT_NOT_FOUND]: no prompt named 'other'" in result.stderr
+    assert "hint: existing prompts: bot" in result.stderr
