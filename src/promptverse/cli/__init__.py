@@ -2,6 +2,7 @@
 
 import click
 
+from promptverse.cli.activate import downgrade_command, upgrade_command
 from promptverse.cli.add import add_command
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
@@ -19,3 +20,5 @@ def main(ctx: click.Context) -> None:
 
 main.add_command(init_command)
 main.add_command(add_command)
+main.add_command(upgrade_command)
+main.add_command(downgrade_command)

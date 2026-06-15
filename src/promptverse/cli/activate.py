@@ -1,12 +1,15 @@
 """The upgrade and downgrade commands: move the VERSION pointer."""
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import click
 
 from promptverse.activation import Command, plan_activation
 from promptverse.apply import apply_plan
 from promptverse.cli.env import Environment
+from promptverse.cli.options import common_options, mutating_options
 from promptverse.cli.project import load_project, load_prompt
 from promptverse.graph import build_graph
 from promptverse.moves import resolve_move
@@ -58,3 +61,67 @@ def run_activation(
     apply_plan(result.plan, project.prompts_dir)
     if not quiet:
         click.echo(result.summary)
+
+
+def activation_options[F: Callable[..., Any]](command: F) -> F:
+    """Add the argument and options that upgrade and downgrade share.
+
+    Args:
+        command: The command function to decorate.
+
+    Returns:
+        The same function with the target, ``--name`` and ``--force`` attached,
+        followed by the common and mutating options.
+    """
+    decorators = [
+        click.argument("target", required=False),
+        click.option("--name", metavar="NAME", help="The prompt to act on."),
+        click.option(
+            "--force", is_flag=True, help="Activate an unedited copy of the parent."
+        ),
+        common_options,
+        mutating_options,
+    ]
+    for decorator in reversed(decorators):
+        command = decorator(command)
+    return command
+
+
+@click.command(name="upgrade", context_settings=CONTEXT)
+@activation_options
+@click.pass_obj
+def upgrade_command(
+    env: Environment,
+    target: str | None,
+    name: str | None,
+    force: bool,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+    dry_run: bool,
+    quiet: bool,
+) -> None:
+    """Activate a newer version: head (the default), +N, an ID or a tag."""
+    run_activation(
+        env, Command.UPGRADE, target, name, force, config, no_input, dry_run, quiet
+    )
+
+
+@click.command(name="downgrade", context_settings=CONTEXT)
+@activation_options
+@click.pass_obj
+def downgrade_command(
+    env: Environment,
+    target: str | None,
+    name: str | None,
+    force: bool,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+    dry_run: bool,
+    quiet: bool,
+) -> None:
+    """Activate an older version: -1 (the default), -N, base, an ID or a tag."""
+    run_activation(
+        env, Command.DOWNGRADE, target, name, force, config, no_input, dry_run, quiet
+    )
