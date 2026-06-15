@@ -16,7 +16,7 @@ from click.testing import CliRunner, Result
 from promptverse.authoring import TEMPLATE_BODY
 from promptverse.cli import main
 from promptverse.model import Version
-from promptverse.promptdoc import PromptInfo
+from promptverse.promptdoc import PromptInfo, PromptInput
 
 SEALED_NOW = "20251201T100000Z"
 DOLLAR = chr(36)
@@ -229,3 +229,33 @@ def test_upgrade_refuses_a_sealed_version_edited_by_hand(tmp_path: Path) -> None
         in result.stderr
     )
     assert "hint: or repair the seal with: prompt seal --force" in result.stderr
+
+
+def test_upgrade_warns_about_placeholders_missing_from_the_inputs(
+    tmp_path: Path,
+) -> None:
+    """The warning goes to stderr and the move still happens."""
+    body = f"Ask {DOLLAR}{{question}} in a {DOLLAR}{{tone}} tone\n"
+    info = PromptInfo(None, None, (PromptInput("question"),), (), ())
+    project = setup(tmp_path, [make_version(FIRST, None, body=body)], info=info)
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert result.exit_code == 0
+    assert result.stdout == f"upgrade: none -> {FIRST} (sealed)\n"
+    assert result.stderr == (
+        "warning: the body uses the placeholder 'tone', "
+        "which is not listed under inputs\n"
+    )
+
+
+def test_upgrade_refuses_a_prompt_with_a_broken_version_file(tmp_path: Path) -> None:
+    """A load problem stops the command before anything is planned."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+    (project / "prompts" / "bot" / f"{SECOND}.md").write_text("no front matter")
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_FRONTMATTER]" in result.stderr
+    assert file_text(project, "VERSION") == ""
