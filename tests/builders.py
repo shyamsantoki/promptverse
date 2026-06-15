@@ -4,6 +4,9 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+from click.testing import CliRunner, Result
+
+from promptverse.cli import main
 from promptverse.cli.env import Environment
 from promptverse.config import render_config
 from promptverse.frontmatter import render_document
@@ -119,3 +122,31 @@ def write_prompt(
     prompt_md = render_prompt_md(info or PromptInfo(None, None, (), (), ()), versions)
     (directory / "PROMPT.md").write_text(prompt_md, encoding="utf-8")
     return directory
+
+
+def run_cli(cwd: Path, *args: str, interactive: bool = False) -> Result:
+    """Run the CLI in a folder with an injected environment and a fixed clock."""
+    return CliRunner().invoke(
+        main, list(args), obj=make_environment(cwd, interactive=interactive)
+    )
+
+
+def setup_bot(
+    tmp_path: Path,
+    versions: Sequence[Version],
+    *,
+    active: str | None = None,
+    tags: Mapping[str, str] | None = None,
+    info: PromptInfo | None = None,
+) -> Path:
+    """Create a project holding one prompt called bot and return the project root."""
+    project = make_project(tmp_path)
+    write_prompt(
+        project / "prompts", "bot", versions, active=active, tags=tags, info=info
+    )
+    return project
+
+
+def bot_file(project: Path, name: str) -> str:
+    """Read a file of the bot prompt."""
+    return (project / "prompts" / "bot" / name).read_text(encoding="utf-8")
