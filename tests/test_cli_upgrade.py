@@ -13,6 +13,7 @@ from builders import (
 )
 from click.testing import CliRunner, Result
 
+from promptverse.authoring import TEMPLATE_BODY
 from promptverse.cli import main
 from promptverse.model import Version
 from promptverse.promptdoc import PromptInfo
@@ -182,3 +183,49 @@ def test_upgrade_to_an_older_version_names_the_downgrade_command(
     assert result.exit_code == 1
     assert "error[E_WRONG_DIRECTION]" in result.stderr
     assert f"hint: use: prompt downgrade {FIRST}" in result.stderr
+
+
+def test_upgrade_refuses_a_draft_that_still_holds_the_template(tmp_path: Path) -> None:
+    """E_UNEDITED_TEMPLATE, and the draft stays a draft."""
+    project = setup(tmp_path, [make_version(FIRST, None, body=TEMPLATE_BODY)])
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert (
+        f"error[E_UNEDITED_TEMPLATE]: {FIRST} still holds the template text"
+        in result.stderr
+    )
+    assert file_text(project, "VERSION") == ""
+    assert "sha256" not in file_text(project, f"{FIRST}.md")
+
+
+def test_upgrade_needs_force_for_an_unedited_copy_of_the_parent(tmp_path: Path) -> None:
+    """E_UNEDITED_COPY, then success with --force."""
+    versions = [
+        make_version(FIRST, None, body="Same\n", sealed=True),
+        make_version(SECOND, FIRST, body="Same\n"),
+    ]
+    project = setup(tmp_path, versions, active=FIRST)
+
+    refused = run_cli(project, "upgrade", "--name", "bot")
+    forced = run_cli(project, "upgrade", "--name", "bot", "--force")
+
+    assert "error[E_UNEDITED_COPY]" in refused.stderr
+    assert forced.stdout == f"upgrade: {FIRST} -> {SECOND} (sealed)\n"
+
+
+def test_upgrade_refuses_a_sealed_version_edited_by_hand(tmp_path: Path) -> None:
+    """E_SEAL_MISMATCH points at update and at seal --force."""
+    project = setup(tmp_path, [make_version(FIRST, None, body="Hello\n", sealed=True)])
+    path = project / "prompts" / "bot" / f"{FIRST}.md"
+    path.write_text(path.read_text().replace("Hello", "Hacked"))
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert (
+        f"error[E_SEAL_MISMATCH]: {FIRST} was edited after it was sealed"
+        in result.stderr
+    )
+    assert "hint: or repair the seal with: prompt seal --force" in result.stderr
