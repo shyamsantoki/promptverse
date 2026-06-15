@@ -128,3 +128,57 @@ def test_upgrade_quiet_prints_nothing_but_still_activates(tmp_path: Path) -> Non
 
     assert (result.exit_code, result.stdout) == (0, "")
     assert file_text(project, "VERSION") == f"{FIRST}\n"
+
+
+def test_upgrade_with_two_reachable_heads_lists_them(tmp_path: Path) -> None:
+    """E_MULTIPLE_HEADS shows each candidate, and nothing changes."""
+    versions = [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, body="Two\n", sealed=True),
+        make_version(THIRD, FIRST, body="Three\n", sealed=True),
+    ]
+    project = setup(tmp_path, versions, active=FIRST)
+
+    result = run_cli(project, "upgrade", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert (
+        "error[E_MULTIPLE_HEADS]: 2 heads can be reached, so 'head' is ambiguous"
+        in result.stderr
+    )
+    assert f"hint: {SECOND} [fix] a change" in result.stderr
+    assert f"hint: {THIRD} [fix] a change" in result.stderr
+    assert file_text(project, "VERSION") == f"{FIRST}\n"
+
+
+def test_upgrade_plus_one_at_a_fork_is_refused(tmp_path: Path) -> None:
+    """E_MULTIPLE_CHILDREN."""
+    versions = [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, body="Two\n", sealed=True),
+        make_version(THIRD, FIRST, body="Three\n", sealed=True),
+    ]
+    project = setup(tmp_path, versions, active=FIRST)
+
+    result = run_cli(project, "upgrade", "+1", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_MULTIPLE_CHILDREN]" in result.stderr
+
+
+def test_upgrade_to_an_older_version_names_the_downgrade_command(
+    tmp_path: Path,
+) -> None:
+    """E_WRONG_DIRECTION, with the command to use."""
+    versions = [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, sealed=True),
+    ]
+    project = setup(tmp_path, versions, active=SECOND)
+
+    result = run_cli(project, "upgrade", FIRST, "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_WRONG_DIRECTION]" in result.stderr
+    assert f"hint: use: prompt downgrade {FIRST}" in result.stderr
