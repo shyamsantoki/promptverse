@@ -63,3 +63,35 @@ def test_downgrade_before_the_target_option_also_parses_the_negative_number(
     result = run_cli(project, "downgrade", "--name", "bot", "-1")
 
     assert (result.exit_code, result.stdout) == (0, f"downgrade: {THIRD} -> {SECOND}\n")
+
+
+@pytest.mark.parametrize("token", [None, "-1", "-5", "base"])
+def test_downgrade_at_the_root_is_an_error(tmp_path: Path, token: str | None) -> None:
+    """E_AT_ROOT, however it was asked."""
+    project = setup_bot(tmp_path, line(), active=FIRST)
+    args = ["downgrade", "--name", "bot", *([token] if token else [])]
+
+    result = run_cli(project, *args)
+
+    assert result.exit_code == 1
+    assert result.stderr == "error[E_AT_ROOT]: already at root\n"
+
+
+def test_downgrade_past_the_root_with_minus_n_is_an_error(tmp_path: Path) -> None:
+    """Asking for more steps than there are."""
+    project = setup_bot(tmp_path, line(), active=SECOND)
+
+    result = run_cli(project, "downgrade", "-2", "--name", "bot")
+
+    assert "error[E_AT_ROOT]" in result.stderr
+
+
+def test_downgrade_with_nothing_active_is_an_error(tmp_path: Path) -> None:
+    """There is no version to go back from."""
+    project = setup_bot(tmp_path, line())
+
+    result = run_cli(project, "downgrade", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_ACTIVE]" in result.stderr
+    assert "-1" in result.stderr
