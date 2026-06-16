@@ -95,3 +95,63 @@ def test_downgrade_with_nothing_active_is_an_error(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "error[E_NO_ACTIVE]" in result.stderr
     assert "-1" in result.stderr
+
+
+def test_downgrade_to_a_newer_version_names_the_upgrade_command(tmp_path: Path) -> None:
+    """E_WRONG_DIRECTION."""
+    project = setup_bot(tmp_path, line(), active=FIRST)
+
+    result = run_cli(project, "downgrade", THIRD, "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_WRONG_DIRECTION]" in result.stderr
+    assert f"hint: use: prompt upgrade {THIRD}" in result.stderr
+
+
+def test_downgrade_to_another_branch_names_the_fork_point(tmp_path: Path) -> None:
+    """E_NOT_RELATED, with the common ancestor to go back to."""
+    versions = [*line(), make_version(FOURTH, FIRST, body="Other\n", sealed=True)]
+    project = setup_bot(tmp_path, versions, active=THIRD)
+
+    result = run_cli(project, "downgrade", FOURTH, "--name", "bot")
+
+    assert result.exit_code == 1
+    assert f"error[E_NOT_RELATED]: {FOURTH} is on another branch" in result.stderr
+    assert f"downgrade to {FIRST} [initial] a change" in result.stderr
+
+
+def test_downgrade_onto_a_draft_ancestor_seals_it_first(tmp_path: Path) -> None:
+    """An activated version is always sealed, even one that was never activated."""
+    versions = [
+        make_version(FIRST, None, body="One\n"),
+        make_version(SECOND, FIRST, body="Two\n", sealed=True),
+    ]
+    project = setup_bot(tmp_path, versions, active=SECOND)
+
+    result = run_cli(project, "downgrade", "--name", "bot")
+
+    assert result.stdout == f"downgrade: {SECOND} -> {FIRST} (sealed)\n"
+    assert "sha256: " in bot_file(project, f"{FIRST}.md")
+
+
+def test_downgrade_resolves_a_tag_as_the_target(tmp_path: Path) -> None:
+    """Tags work wherever a version is expected."""
+    project = setup_bot(tmp_path, line(), active=THIRD, tags={"stable": FIRST})
+
+    result = run_cli(project, "downgrade", "stable", "--name", "bot")
+
+    assert result.stdout == f"downgrade: {THIRD} -> {FIRST}\n"
+
+
+def test_downgrade_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None:
+    """Only VERSION would change when the target is sealed."""
+    project = setup_bot(tmp_path, line(), active=THIRD)
+
+    result = run_cli(project, "downgrade", "--name", "bot", "--dry-run")
+
+    assert result.stdout == (
+        f"downgrade: {THIRD} -> {SECOND}\n"
+        "Planned changes:\n"
+        "  change prompts/bot/VERSION\n"
+    )
+    assert bot_file(project, "VERSION") == f"{THIRD}\n"
