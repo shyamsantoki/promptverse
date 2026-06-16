@@ -287,3 +287,55 @@ def plan_activation(
         changed=True,
         warnings=_input_warnings(state, target),
     )
+
+
+def plan_seal(
+    state: PromptState, target_id: str, now: datetime, *, force: bool
+) -> Activation:
+    """Plan sealing one version without activating it.
+
+    A draft runs the draft checks and is sealed. A sealed version whose hash still
+    matches is left alone. One whose content changed after sealing is refused,
+    unless ``force`` asks for the seal to be recomputed, which also resets
+    ``sealed_at``.
+
+    Args:
+        state: The prompt as read from disk. It must have loaded cleanly.
+        target_id: The version to seal. It must exist.
+        now: The current time, which becomes ``sealed_at``.
+        force: Whether to bypass the unedited-copy check of a draft, or to repair a
+            seal that no longer matches.
+
+    Returns:
+        The plan and the summary line. A warning says so when the repaired version
+        is the active one, because the live prompt changed.
+
+    Raises:
+        PromptverseError: With ``E_SEAL_MISMATCH`` for a changed seal without
+            ``force``, or the draft errors for a draft that is not ready.
+    """
+    target = state.versions[target_id]
+    if target.sha256 is not None:
+        if compute_hash(target.body, target.config) == target.sha256:
+            return Activation(Plan(), f"seal: {target.id} is already sealed", False)
+        if not force:
+            verify_seal(target)
+        outcome = "re-sealed"
+        warnings = (
+            ("the active version was changed, so the live prompt is different now",)
+            if state.active == target.id
+            else ()
+        )
+    else:
+        parent = state.versions.get(target.parent) if target.parent else None
+        check_draft(target, parent, force)
+        outcome = "sealed"
+        warnings = ()
+    sealed = seal_version(target, now)
+    path = state.path / f"{sealed.id}{VERSION_SUFFIX}"
+    plan = Plan(
+        operations=(
+            WriteFile(path, render_document(version_to_document(sealed)), is_new=False),
+        )
+    )
+    return Activation(plan, f"seal: {sealed.id} ({outcome})", True, warnings)
