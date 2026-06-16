@@ -6,17 +6,47 @@ from typing import Any
 
 import click
 
-from promptverse.activation import Command, plan_activation
+from promptverse.activation import Activation, Command, plan_activation
 from promptverse.apply import apply_plan
 from promptverse.cli.env import Environment
 from promptverse.cli.options import common_options, mutating_options
 from promptverse.cli.project import load_project, load_prompt
+from promptverse.config import Config
 from promptverse.graph import build_graph
 from promptverse.moves import resolve_move
 from promptverse.plan import render_plan
 
 # Targets such as -1 look like options, so unknown options are read as arguments.
 CONTEXT = {"ignore_unknown_options": True}
+
+
+def emit_result(
+    result: Activation, project: Config, dry_run: bool, quiet: bool
+) -> None:
+    """Print the outcome of a planned change and apply it unless it is a dry run.
+
+    Warnings go to stderr first. A change that does nothing just prints its summary.
+    A dry run prints the summary and the plan. Otherwise the plan is applied and the
+    summary is printed unless ``quiet`` is set.
+
+    Args:
+        result: The planned change.
+        project: The loaded project.
+        dry_run: Whether to write nothing.
+        quiet: Whether to hide the summary line after a real change.
+    """
+    for warning in result.warnings:
+        click.echo(f"warning: {warning}", err=True)
+    if not result.changed:
+        click.echo(result.summary)
+        return
+    if dry_run:
+        click.echo(result.summary)
+        click.echo(render_plan(result.plan, project.root))
+        return
+    apply_plan(result.plan, project.prompts_dir)
+    if not quiet:
+        click.echo(result.summary)
 
 
 def run_activation(
@@ -49,18 +79,7 @@ def run_activation(
     graph = build_graph(state.versions.values())
     move = resolve_move(graph, state.tags, state.active, target, command)
     result = plan_activation(state, move, command, env.clock.now(), force=force)
-    for warning in result.warnings:
-        click.echo(f"warning: {warning}", err=True)
-    if not result.changed:
-        click.echo(result.summary)
-        return
-    if dry_run:
-        click.echo(result.summary)
-        click.echo(render_plan(result.plan, project.root))
-        return
-    apply_plan(result.plan, project.prompts_dir)
-    if not quiet:
-        click.echo(result.summary)
+    emit_result(result, project, dry_run, quiet)
 
 
 def activation_options[F: Callable[..., Any]](command: F) -> F:
