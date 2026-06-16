@@ -9,7 +9,7 @@ from builders import FIRST, SECOND, make_state, make_version
 
 from promptverse.activation import Activation, Command, Move, plan_activation
 from promptverse.apply import apply_plan
-from promptverse.authoring import TEMPLATE_BODY, plan_add
+from promptverse.authoring import plan_add
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
 from promptverse.graph import build_graph
@@ -19,6 +19,7 @@ from promptverse.moves import resolve_move
 from promptverse.plan import Operation, WriteFile
 from promptverse.promptdoc import PromptInfo
 from promptverse.store import PromptState, read_prompt
+from promptverse.template import TEMPLATE_BODY
 from promptverse.validate import validate_prompt
 
 NOW = datetime(2025, 12, 4, 16, 30, 0, tzinfo=UTC)

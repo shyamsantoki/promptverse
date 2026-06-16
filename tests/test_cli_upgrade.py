@@ -12,8 +12,8 @@ from builders import (
     setup_bot,
 )
 
-from promptverse.authoring import TEMPLATE_BODY
 from promptverse.promptdoc import PromptInfo, PromptInput
+from promptverse.template import TEMPLATE_BODY
 
 SEALED_NOW = "20251201T100000Z"
 DOLLAR = chr(36)

@@ -8,7 +8,6 @@ import pytest
 from promptverse.apply import apply_plan
 from promptverse.authoring import (
     DEFAULT_MESSAGE,
-    TEMPLATE_BODY,
     NewPrompt,
     default_title,
     plan_add,
@@ -23,6 +22,7 @@ from promptverse.model import version_from_document
 from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
 from promptverse.promptdoc import PromptInfo
 from promptverse.store import read_prompt
+from promptverse.template import TEMPLATE_BODY
 from promptverse.validate import validate_prompt
 
 ROOT = Path("/project")

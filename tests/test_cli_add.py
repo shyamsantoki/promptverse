@@ -5,10 +5,10 @@ from pathlib import Path
 from builders import make_environment
 from click.testing import CliRunner, Result
 
-from promptverse.authoring import TEMPLATE_BODY
 from promptverse.cli import main
 from promptverse.config import render_config
 from promptverse.store import read_prompt
+from promptverse.template import TEMPLATE_BODY
 from promptverse.validate import validate_prompt
 
 NEW_ID = "20251201T100000Z"

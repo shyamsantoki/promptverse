@@ -13,11 +13,11 @@ from promptverse.activation import (
     seal_version,
     verify_seal,
 )
-from promptverse.authoring import TEMPLATE_BODY
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, build_graph
 from promptverse.hashing import compute_hash
 from promptverse.model import Version
+from promptverse.template import TEMPLATE_BODY
 
 FOURTH = "20251203T090000Z"
 
