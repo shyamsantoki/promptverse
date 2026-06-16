@@ -85,3 +85,33 @@ def load_prompt(
         PromptverseError: If no name can be chosen or the prompt does not exist.
     """
     return read_prompt(project.prompts_dir, choose_prompt(env, project, name, no_input))
+
+
+def require_option(
+    env: Environment, value: str | None, flag: str, question: str, no_input: bool
+) -> str:
+    """Return a required option, asking for it when the command may ask.
+
+    Args:
+        env: The process facts.
+        value: The option value, or None when it was not given.
+        flag: The option name, such as ``--version``, for the error message.
+        question: What to ask on a terminal.
+        no_input: Whether ``--no-input`` was given.
+
+    Returns:
+        The value.
+
+    Raises:
+        PromptverseError: With ``E_MISSING_OPTION`` naming the flag when the value
+            is missing and cannot be asked for.
+    """
+    if value is not None:
+        return value
+    if is_interactive(env, no_input):
+        return str(click.prompt(question))
+    raise PromptverseError(
+        ErrorCode.MISSING_OPTION,
+        f"missing required option {flag}",
+        [f"pass {flag} VALUE"],
+    )
