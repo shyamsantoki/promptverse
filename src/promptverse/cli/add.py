@@ -8,7 +8,6 @@ import click
 from promptverse.apply import apply_plan, default_token
 from promptverse.authoring import (
     DEFAULT_MESSAGE,
-    TEMPLATE_BODY,
     default_title,
     plan_add,
     require_new_prompt,
@@ -20,6 +19,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import render_plan, show_path
 from promptverse.promptdoc import PromptInfo, PromptInput, parse_input_option
 from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, prompt_path
+from promptverse.template import TEMPLATE_BODY
 
 STDIN_PATH = Path("-")
 

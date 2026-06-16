@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
-from promptverse.authoring import TEMPLATE_BODY
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import render_document
 from promptverse.graph import (
@@ -22,6 +21,7 @@ from promptverse.plan import Plan, WriteFile
 from promptverse.pointers import render_active
 from promptverse.promptdoc import parse_prompt_info
 from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, PromptState
+from promptverse.template import TEMPLATE_BODY
 
 
 class Command(StrEnum):
