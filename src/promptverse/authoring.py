@@ -24,9 +24,9 @@ from promptverse.store import (
     TEMP_PREFIX,
     VERSION_SUFFIX,
 )
+from promptverse.template import TEMPLATE_BODY as TEMPLATE_BODY
 
 INIT_LABEL = "init"
-TEMPLATE_BODY = "TODO: write your prompt here. Use ${variable_name} for inputs.\n"
 DEFAULT_MESSAGE = "Initial version"
 NO_ACTIVE_NOTE = "VERSION stays empty until the first upgrade"
 
