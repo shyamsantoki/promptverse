@@ -41,3 +41,54 @@ def test_seal_accepts_a_prefix_a_file_name_and_a_tag(tmp_path: Path) -> None:
     assert by_prefix.stdout == f"seal: {FIRST} (sealed)\n"
     assert by_name.stdout == f"seal: {FIRST} is already sealed\n"
     assert by_tag.stdout == f"seal: {SECOND} (sealed)\n"
+
+
+def test_sealing_a_sealed_version_changes_nothing(tmp_path: Path) -> None:
+    """Exit 0 and no writes."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, sealed=True)])
+    before = bot_file(project, f"{FIRST}.md")
+
+    result = run_cli(project, "seal", "--version", FIRST, "--name", "bot")
+
+    assert (result.exit_code, result.stdout) == (
+        0,
+        f"seal: {FIRST} is already sealed\n",
+    )
+    assert bot_file(project, f"{FIRST}.md") == before
+
+
+def test_seal_refuses_an_edited_seal_and_force_repairs_it(tmp_path: Path) -> None:
+    """Acceptance criterion 10: seal --force repairs a hand edit."""
+    project = setup_bot(
+        tmp_path, [make_version(FIRST, None, body="Hello\n", sealed=True)]
+    )
+    path = project / "prompts" / "bot" / f"{FIRST}.md"
+    path.write_text(path.read_text().replace("Hello", "Hacked"))
+
+    refused = run_cli(project, "seal", "--version", FIRST, "--name", "bot")
+    repaired = run_cli(project, "seal", "--version", FIRST, "--name", "bot", "--force")
+    check = run_cli(project, "seal", "--version", FIRST, "--name", "bot")
+
+    assert refused.exit_code == 1
+    assert (
+        f"error[E_SEAL_MISMATCH]: {FIRST} was edited after it was sealed"
+        in refused.stderr
+    )
+    assert repaired.stdout == f"seal: {FIRST} (re-sealed)\n"
+    assert check.stdout == f"seal: {FIRST} is already sealed\n"
+
+
+def test_repairing_the_active_version_warns_on_stderr(tmp_path: Path) -> None:
+    """The live prompt changed, so the user is told."""
+    project = setup_bot(
+        tmp_path, [make_version(FIRST, None, body="Hello\n", sealed=True)], active=FIRST
+    )
+    path = project / "prompts" / "bot" / f"{FIRST}.md"
+    path.write_text(path.read_text().replace("Hello", "Hacked"))
+
+    result = run_cli(project, "seal", "--version", FIRST, "--name", "bot", "--force")
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        "warning: the active version was changed, so the live prompt is different now\n"
+    )
