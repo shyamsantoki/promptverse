@@ -1,5 +1,6 @@
 """Moving the VERSION pointer: direction rules, draft checks and sealing."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -19,7 +20,7 @@ from promptverse.model import Version, version_to_document
 from promptverse.placeholders import find_placeholders
 from promptverse.plan import Plan, WriteFile
 from promptverse.pointers import render_active
-from promptverse.promptdoc import parse_prompt_info
+from promptverse.promptdoc import PromptInput, parse_prompt_info
 from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, PromptState
 from promptverse.template import TEMPLATE_BODY
 
@@ -212,11 +213,34 @@ class Activation:
     warnings: tuple[str, ...] = ()
 
 
+def input_warnings(inputs: Sequence[PromptInput], body: str) -> tuple[str, ...]:
+    """List placeholders in a body that are not declared as inputs.
+
+    Nothing is reported when no inputs are declared, because there is nothing to
+    compare against.
+
+    Args:
+        inputs: The inputs declared in PROMPT.md.
+        body: The prompt text.
+
+    Returns:
+        One warning per undeclared placeholder, in order of first use.
+    """
+    if not inputs:
+        return ()
+    declared = {item.name for item in inputs}
+    return tuple(
+        f"the body uses the placeholder '{name}', which is not listed under inputs"
+        for name in find_placeholders(body)
+        if name not in declared
+    )
+
+
 def _input_warnings(state: PromptState, version: Version) -> tuple[str, ...]:
     """List placeholders in a body that PROMPT.md does not declare as inputs.
 
-    Nothing is reported when PROMPT.md is missing, unreadable or declares no
-    inputs, because a broken description must not stop an activation.
+    Nothing is reported when PROMPT.md is missing or unreadable, because a broken
+    description must not stop an activation.
 
     Args:
         state: The prompt as read from disk.
@@ -231,14 +255,7 @@ def _input_warnings(state: PromptState, version: Version) -> tuple[str, ...]:
         info = parse_prompt_info(state.prompt_md, PROMPT_FILE)
     except PromptverseError:
         return ()
-    if not info.inputs:
-        return ()
-    declared = {item.name for item in info.inputs}
-    return tuple(
-        f"the body uses the placeholder '{name}', which is not listed under inputs"
-        for name in find_placeholders(version.body)
-        if name not in declared
-    )
+    return input_warnings(info.inputs, version.body)
 
 
 def plan_activation(
