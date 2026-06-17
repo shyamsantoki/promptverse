@@ -130,3 +130,26 @@ def test_seal_asks_for_the_version_on_a_terminal(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert result.stdout == f"Version: {FIRST}\nseal: {FIRST} (sealed)\n"
+
+
+def test_seal_reports_an_unknown_version(tmp_path: Path) -> None:
+    """E_VERSION_NOT_FOUND."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "seal", "--version", "nothing", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_VERSION_NOT_FOUND]: no version matches 'nothing'" in result.stderr
+
+
+def test_seal_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None:
+    """Only the version file would change."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+    before = bot_file(project, f"{FIRST}.md")
+
+    result = run_cli(project, "seal", "--version", FIRST, "--name", "bot", "--dry-run")
+
+    assert result.stdout == (
+        f"seal: {FIRST} (sealed)\nPlanned changes:\n  change prompts/bot/{FIRST}.md\n"
+    )
+    assert bot_file(project, f"{FIRST}.md") == before
