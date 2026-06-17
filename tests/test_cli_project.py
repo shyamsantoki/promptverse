@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 from builders import make_environment
 
-from promptverse.cli.project import choose_prompt, load_project, load_prompt
+from promptverse.cli.project import (
+    choose_prompt,
+    load_project,
+    load_prompt,
+    require_option,
+)
 from promptverse.config import Config, load_config, render_config
 from promptverse.errors import ErrorCode, PromptverseError
 
@@ -152,3 +157,37 @@ def test_load_prompt_reports_a_prompt_that_does_not_exist(tmp_path: Path) -> Non
 
     assert caught.value.code is ErrorCode.PROMPT_NOT_FOUND
     assert caught.value.hints == ("existing prompts: onboarding",)
+
+
+def test_require_option_returns_a_given_value_without_asking(tmp_path: Path) -> None:
+    """A value from the command line is used as it is."""
+    env = make_environment(tmp_path, interactive=True)
+
+    assert require_option(env, "abc", "--version", "Version", False) == "abc"
+
+
+def test_require_option_asks_on_a_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The question is shown and the answer used."""
+    monkeypatch.setattr("click.prompt", lambda text, **_: f"answer to {text}")
+    env = make_environment(tmp_path, interactive=True)
+
+    assert (
+        require_option(env, None, "--version", "Version", False) == "answer to Version"
+    )
+
+
+@pytest.mark.parametrize("interactive", [False, True])
+def test_require_option_names_the_flag_when_it_cannot_ask(
+    tmp_path: Path, interactive: bool
+) -> None:
+    """No terminal, or --no-input, gives E_MISSING_OPTION."""
+    env = make_environment(tmp_path, interactive=interactive)
+
+    with pytest.raises(PromptverseError) as caught:
+        require_option(env, None, "--version", "Version", no_input=True)
+
+    assert caught.value.code is ErrorCode.MISSING_OPTION
+    assert caught.value.message == "missing required option --version"
+    assert caught.value.hints == ("pass --version VALUE",)
