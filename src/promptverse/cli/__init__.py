@@ -7,6 +7,7 @@ from promptverse.cli.add import add_command
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
 from promptverse.cli.init import init_command
+from promptverse.cli.seal import seal_command
 
 
 @click.group(cls=PromptverseGroup)
@@ -22,3 +23,4 @@ main.add_command(init_command)
 main.add_command(add_command)
 main.add_command(upgrade_command)
 main.add_command(downgrade_command)
+main.add_command(seal_command)
