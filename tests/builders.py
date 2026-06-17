@@ -124,11 +124,12 @@ def write_prompt(
     return directory
 
 
-def run_cli(cwd: Path, *args: str, interactive: bool = False) -> Result:
+def run_cli(
+    cwd: Path, *args: str, interactive: bool = False, answers: str | None = None
+) -> Result:
     """Run the CLI in a folder with an injected environment and a fixed clock."""
-    return CliRunner().invoke(
-        main, list(args), obj=make_environment(cwd, interactive=interactive)
-    )
+    env = make_environment(cwd, interactive=interactive)
+    return CliRunner().invoke(main, list(args), obj=env, input=answers)
 
 
 def setup_bot(
