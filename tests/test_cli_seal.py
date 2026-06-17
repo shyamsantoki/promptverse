@@ -11,6 +11,8 @@ from builders import (
     setup_bot,
 )
 
+from promptverse.template import TEMPLATE_BODY
+
 SEALED_NOW = "20251201T100000Z"
 
 
@@ -92,3 +94,39 @@ def test_repairing_the_active_version_warns_on_stderr(tmp_path: Path) -> None:
     assert result.stderr == (
         "warning: the active version was changed, so the live prompt is different now\n"
     )
+
+
+def test_seal_refuses_a_template_draft_even_with_force(tmp_path: Path) -> None:
+    """--force only bypasses the unedited-copy check."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body=TEMPLATE_BODY)])
+
+    result = run_cli(project, "seal", "--version", FIRST, "--name", "bot", "--force")
+
+    assert result.exit_code == 1
+    assert "error[E_UNEDITED_TEMPLATE]" in result.stderr
+    assert "sha256" not in bot_file(project, f"{FIRST}.md")
+
+
+def test_seal_needs_the_version_option_when_it_cannot_ask(tmp_path: Path) -> None:
+    """E_MISSING_OPTION names the flag."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "seal", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "error[E_MISSING_OPTION]: missing required option --version\n"
+        "  hint: pass --version VALUE\n"
+    )
+
+
+def test_seal_asks_for_the_version_on_a_terminal(tmp_path: Path) -> None:
+    """With a terminal the missing value is asked for."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(
+        project, "seal", "--name", "bot", interactive=True, answers=f"{FIRST}\n"
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout == f"Version: {FIRST}\nseal: {FIRST} (sealed)\n"
