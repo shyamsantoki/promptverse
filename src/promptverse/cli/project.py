@@ -115,3 +115,34 @@ def require_option(
         f"missing required option {flag}",
         [f"pass {flag} VALUE"],
     )
+
+
+def confirm(env: Environment, yes: bool, no_input: bool, details: list[str]) -> None:
+    """Ask the user to confirm a risky change, or refuse when there is nobody to ask.
+
+    With ``--yes`` nothing is shown or asked. On a terminal the details are printed
+    to stderr and ``Proceed? [y/N]`` is asked, and an answer other than yes aborts
+    with exit code 1. Without a terminal the command fails.
+
+    Args:
+        env: The process facts.
+        yes: Whether ``--yes`` was given.
+        no_input: Whether ``--no-input`` was given.
+        details: The lines that explain what is about to happen.
+
+    Raises:
+        PromptverseError: With ``E_CONFIRMATION_REQUIRED`` when it cannot ask and
+            ``--yes`` was not given.
+        click.Abort: When the user declines.
+    """
+    if yes:
+        return
+    if not is_interactive(env, no_input):
+        raise PromptverseError(
+            ErrorCode.CONFIRMATION_REQUIRED,
+            "this needs confirmation",
+            [*details, "pass --yes to go ahead"],
+        )
+    for line in details:
+        click.echo(line, err=True)
+    click.confirm("Proceed?", default=False, abort=True)
