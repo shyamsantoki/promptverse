@@ -235,3 +235,30 @@ def default_title(name: str) -> str:
         The name with underscores and hyphens turned into spaces.
     """
     return name.replace("_", " ").replace("-", " ")
+
+
+def validate_type(version_type: str, allowed: tuple[str, ...]) -> str:
+    """Check the ``--type`` of a new version.
+
+    Args:
+        version_type: The type given or defaulted.
+        allowed: The configured types.
+
+    Returns:
+        The type, unchanged.
+
+    Raises:
+        PromptverseError: With ``E_BAD_TYPE`` if it is ``initial`` or not configured.
+    """
+    if version_type == ROOT_TYPE or version_type not in allowed:
+        reason = (
+            "is reserved for roots"
+            if version_type == ROOT_TYPE
+            else "is not configured"
+        )
+        raise PromptverseError(
+            ErrorCode.BAD_TYPE,
+            f"the type '{version_type}' {reason}",
+            [f"types are: {', '.join(allowed)}"],
+        )
+    return version_type
