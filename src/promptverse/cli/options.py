@@ -72,3 +72,21 @@ def mutating_options[F: Callable[..., Any]](command: F) -> F:
     for option in reversed(options):
         command = option(command)
     return command
+
+
+def confirm_options[F: Callable[..., Any]](command: F) -> F:
+    """Add ``--yes`` to commands that ask for confirmation.
+
+    Args:
+        command: The command function to decorate.
+
+    Returns:
+        The same function with ``--yes`` and ``-y`` attached.
+    """
+    return click.option(
+        "--yes",
+        "-y",
+        "yes",
+        is_flag=True,
+        help="Skip confirmation prompts.",
+    )(command)
