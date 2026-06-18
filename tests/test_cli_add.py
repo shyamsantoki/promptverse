@@ -314,3 +314,94 @@ def test_a_prompt_made_by_add_validates_with_only_the_no_active_warning(
     state = read_prompt(project / PROMPTS, "onboarding")
 
     assert [problem.code.value for problem in validate_prompt(state)] == ["W_NO_ACTIVE"]
+
+
+def test_add_activate_seals_and_activates_the_root(tmp_path: Path) -> None:
+    """The prompt is created sealed, VERSION points at it, and the hint is replaced."""
+    project = make_project(tmp_path)
+
+    result = run_add(
+        project, "--name", "onboarding", "--text", "Ask the user", "--activate"
+    )
+
+    assert (result.exit_code, result.stderr) == (0, "")
+    assert result.stdout.endswith(f"upgrade: none -> {NEW_ID} (sealed)\n")
+    assert "Edit " not in result.stdout
+    assert (prompt_dir(project) / "VERSION").read_text() == f"{NEW_ID}\n"
+    assert "sha256: " in (prompt_dir(project) / f"{NEW_ID}.md").read_text()
+
+
+def test_add_activate_without_a_body_fails_before_any_question(tmp_path: Path) -> None:
+    """The template can never be activated, so nothing is asked or created."""
+    project = make_project(tmp_path)
+
+    result = run_add(project, "--name", "onboarding", "--activate", interactive=True)
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == (
+        "error[E_UNEDITED_TEMPLATE]: "
+        "--activate needs the prompt text, not the template\n"
+        "  hint: pass --from-file PATH or --text TEXT\n"
+    )
+    assert list((project / PROMPTS).iterdir()) == []
+
+
+def test_add_activate_refuses_a_blank_body_and_creates_nothing(tmp_path: Path) -> None:
+    """E_EMPTY_BODY, with no staging folder left behind."""
+    project = make_project(tmp_path)
+
+    result = run_add(project, "--name", "onboarding", "--text", "   ", "--activate")
+
+    assert result.exit_code == 1
+    assert "error[E_EMPTY_BODY]" in result.stderr
+    assert list((project / PROMPTS).iterdir()) == []
+
+
+def test_add_activate_works_with_a_file_and_validates_clean(tmp_path: Path) -> None:
+    """Add then validate has nothing to report once the root is active."""
+    project = make_project(tmp_path)
+    (tmp_path / "body.txt").write_text("From a file\n")
+
+    result = run_add(
+        project,
+        "--name",
+        "onboarding",
+        "--from-file",
+        str(tmp_path / "body.txt"),
+        "--activate",
+    )
+    state = read_prompt(project / PROMPTS, "onboarding")
+
+    assert result.exit_code == 0
+    assert validate_prompt(state) == []
+
+
+def test_add_activate_warns_about_placeholders_missing_from_the_inputs(
+    tmp_path: Path,
+) -> None:
+    """The warning goes to stderr, and the prompt is still created."""
+    project = make_project(tmp_path)
+    body = f"{chr(36)}{{a}} {chr(36)}{{b}}"
+
+    result = run_add(
+        project, "--name", "onboarding", "--input", "a", "--text", body, "--activate"
+    )
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        "warning: the body uses the placeholder 'b', which is not listed under inputs\n"
+    )
+
+
+def test_add_activate_dry_run_says_the_root_becomes_active(tmp_path: Path) -> None:
+    """The preview shows the note and writes nothing."""
+    project = make_project(tmp_path)
+
+    result = run_add(
+        project, "--name", "onboarding", "--text", "Ask", "--activate", "--dry-run"
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.endswith("  the root is sealed and VERSION points at it\n")
+    assert list((project / PROMPTS).iterdir()) == []
