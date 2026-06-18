@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 from click.testing import CliRunner
 
-from promptverse.cli.options import common_options, mutating_options
+from promptverse.cli.options import common_options, confirm_options, mutating_options
 
 
 @click.command()
@@ -53,3 +53,24 @@ def test_a_directory_is_not_accepted_as_a_config_file(tmp_path: Path) -> None:
     result = CliRunner().invoke(sample, ["--config", str(tmp_path)])
 
     assert result.exit_code == 2
+
+
+@click.command()
+@confirm_options
+def confirming(yes: bool) -> None:
+    """Print whether --yes was given."""
+    click.echo(str(yes))
+
+
+def test_yes_defaults_to_off_and_has_a_long_and_a_short_form() -> None:
+    """--yes and -y both skip the questions."""
+    runner = CliRunner()
+
+    assert [
+        runner.invoke(confirming, args).output.strip()
+        for args in ([], ["--yes"], ["-y"])
+    ] == [
+        "False",
+        "True",
+        "True",
+    ]
