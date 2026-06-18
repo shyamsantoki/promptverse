@@ -20,7 +20,7 @@ from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
 from promptverse.model import version_from_document
 from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
-from promptverse.promptdoc import PromptInfo
+from promptverse.promptdoc import PromptInfo, PromptInput
 from promptverse.store import read_prompt
 from promptverse.template import TEMPLATE_BODY
 from promptverse.validate import validate_prompt
@@ -159,9 +159,21 @@ def add(
     *,
     exists: bool = False,
     prompts_dir: Path = PROMPTS,
+    activate: bool = False,
+    info: PromptInfo = INFO,
 ) -> NewPrompt:
     """Plan an add at a fixed time with a fixed staging token."""
-    return plan_add(prompts_dir, name, INFO, message, body, NOW, "t1", exists=exists)
+    return plan_add(
+        prompts_dir,
+        name,
+        info,
+        message,
+        body,
+        NOW,
+        "t1",
+        exists=exists,
+        activate=activate,
+    )
 
 
 def test_plan_add_builds_the_prompt_in_a_staging_directory_then_renames_it() -> None:
@@ -333,3 +345,77 @@ def test_require_new_prompt_checks_the_name_before_the_existence() -> None:
         require_new_prompt("../x", exists=True)
 
     assert caught.value.code is ErrorCode.BAD_NAME
+
+
+def written(new: NewPrompt) -> dict[str, str]:
+    """Map the file name of each file in a new prompt's plan to its content."""
+    return {
+        op.path.name: op.content
+        for op in new.plan.operations
+        if isinstance(op, WriteFile)
+    }
+
+
+def test_plan_add_with_activate_seals_the_root_and_points_version_at_it() -> None:
+    """The version file carries a seal and VERSION holds its ID."""
+    new = add(activate=True)
+    files = written(new)
+
+    assert (new.activated, new.version_id) == (True, NEW_ID)
+    assert files["VERSION"] == f"{NEW_ID}\n"
+    assert "sha256: " in files[f"{NEW_ID}.md"]
+    assert "sealed_at: 20251201T100000Z\n" in files[f"{NEW_ID}.md"]
+
+
+def test_plan_add_without_activate_leaves_the_root_a_draft() -> None:
+    """The default is unchanged."""
+    new = add()
+
+    assert new.activated is False
+    assert written(new)["VERSION"] == ""
+    assert "sha256" not in written(new)[f"{NEW_ID}.md"]
+
+
+def test_plan_add_with_activate_refuses_the_template_body() -> None:
+    """E_UNEDITED_TEMPLATE, so --activate needs real text."""
+    with pytest.raises(PromptverseError) as caught:
+        add(body=TEMPLATE_BODY, activate=True)
+
+    assert caught.value.code is ErrorCode.UNEDITED_TEMPLATE
+
+
+def test_plan_add_with_activate_refuses_an_empty_body() -> None:
+    """E_EMPTY_BODY."""
+    with pytest.raises(PromptverseError) as caught:
+        add(body="  \n", activate=True)
+
+    assert caught.value.code is ErrorCode.EMPTY_BODY
+
+
+def test_plan_add_with_activate_previews_the_active_note() -> None:
+    """The dry run says the root becomes active."""
+    assert add(activate=True).preview.notes == (
+        "the root is sealed and VERSION points at it",
+    )
+
+
+def test_plan_add_with_activate_warns_about_undeclared_placeholders() -> None:
+    """Only when inputs are declared, as with an upgrade."""
+    info = PromptInfo(None, None, (PromptInput("a"),), (), ())
+    body = f"{chr(36)}{{a}} {chr(36)}{{b}}\n"
+
+    assert add(body=body, activate=True, info=info).warnings == (
+        "the body uses the placeholder 'b', which is not listed under inputs",
+    )
+
+
+def test_a_prompt_added_with_activate_applies_and_validates_clean(
+    tmp_path: Path,
+) -> None:
+    """On disk it is sealed and active, and nothing is left to report."""
+    apply_plan(add(prompts_dir=tmp_path, activate=True).plan, tmp_path)
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert (state.active, state.versions[NEW_ID].is_sealed) == (NEW_ID, True)
+    assert validate_prompt(state) == []
