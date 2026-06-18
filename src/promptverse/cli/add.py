@@ -112,6 +112,30 @@ def _read_body(from_file: Path | None, text: str | None) -> str:
         ) from err
 
 
+def _require_body_to_activate(
+    activate: bool, from_file: Path | None, text: str | None
+) -> None:
+    """Refuse ``--activate`` when no real body was given.
+
+    The template text can never be activated, so the command fails before it asks
+    any question.
+
+    Args:
+        activate: Whether ``--activate`` was given.
+        from_file: The ``--from-file`` value.
+        text: The ``--text`` value.
+
+    Raises:
+        PromptverseError: With ``E_UNEDITED_TEMPLATE`` when there is no body.
+    """
+    if activate and from_file is None and text is None:
+        raise PromptverseError(
+            ErrorCode.UNEDITED_TEMPLATE,
+            "--activate needs the prompt text, not the template",
+            ["pass --from-file PATH or --text TEXT"],
+        )
+
+
 def _collect_info(
     name: str,
     interactive: bool,
@@ -194,6 +218,11 @@ def _ask_message(message: str | None, interactive: bool) -> str:
     help="Read the prompt text from a file, or from standard input with -.",
 )
 @click.option("--text", help="The prompt text.")
+@click.option(
+    "--activate",
+    is_flag=True,
+    help="Seal and activate the root, with the checks of upgrade.",
+)
 @common_options
 @mutating_options
 @click.pass_obj
@@ -207,6 +236,7 @@ def add_command(
     message: str | None,
     from_file: Path | None,
     text: str | None,
+    activate: bool,
     config: Path | None,
     no_input: bool,
     no_color: bool,
@@ -218,6 +248,7 @@ def add_command(
     project = load_project(env, config)
     chosen = _require_name(name, interactive)
     require_new_prompt(chosen, prompt_path(project.prompts_dir, chosen).exists())
+    _require_body_to_activate(activate, from_file, text)
     info = _collect_info(chosen, interactive, title, description, inputs, outputs)
     root_message = _ask_message(message, interactive)
     new = plan_add(
@@ -229,7 +260,10 @@ def add_command(
         env.clock.now(),
         default_token(),
         exists=False,
+        activate=activate,
     )
+    for warning in new.warnings:
+        click.echo(f"warning: {warning}", err=True)
     if dry_run:
         click.echo(render_plan(new.preview, project.root))
         return
@@ -241,5 +275,8 @@ def add_command(
     click.echo(f"Created prompt '{chosen}'")
     for path in (final / PROMPT_FILE, version_path, final / ACTIVE_FILE):
         click.echo(f"  {show_path(path, project.root)}")
+    if new.activated:
+        click.echo(f"upgrade: none -> {new.version_id} (sealed)")
+        return
     edited = show_path(version_path, project.root)
     click.echo(f"Edit {edited}, then run: prompt upgrade --name {chosen}")
