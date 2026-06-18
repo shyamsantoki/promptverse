@@ -2,11 +2,14 @@
 
 from pathlib import Path
 
+import click
+import click.testing
 import pytest
 from builders import make_environment
 
 from promptverse.cli.project import (
     choose_prompt,
+    confirm,
     load_project,
     load_prompt,
     require_option,
@@ -191,3 +194,62 @@ def test_require_option_names_the_flag_when_it_cannot_ask(
     assert caught.value.code is ErrorCode.MISSING_OPTION
     assert caught.value.message == "missing required option --version"
     assert caught.value.hints == ("pass --version VALUE",)
+
+
+def test_confirm_does_nothing_with_yes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """--yes skips the details and the question."""
+    confirm(
+        make_environment(tmp_path, interactive=True), True, False, ["a draft exists"]
+    )
+
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("interactive", [False, True])
+def test_confirm_fails_without_a_terminal_or_with_no_input(
+    tmp_path: Path, interactive: bool
+) -> None:
+    """A terminal with --no-input, or no terminal, cannot be asked."""
+    env = make_environment(tmp_path, interactive=interactive)
+
+    with pytest.raises(PromptverseError) as caught:
+        confirm(env, False, interactive, ["a draft exists"])
+
+    assert caught.value.code is ErrorCode.CONFIRMATION_REQUIRED
+    assert caught.value.hints == ("a draft exists", "pass --yes to go ahead")
+
+
+def test_confirm_proceeds_when_the_user_says_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The details go to stderr and a yes lets the command continue."""
+    monkeypatch.setattr("click.confirm", lambda text, **_: True)
+
+    confirm(
+        make_environment(tmp_path, interactive=True), False, False, ["a draft exists"]
+    )
+
+    assert capsys.readouterr().err == "a draft exists\n"
+
+
+def test_confirm_aborts_when_the_user_says_no(tmp_path: Path) -> None:
+    """The default is no, and an empty answer declines."""
+    runner = click.testing.CliRunner()
+
+    @click.command()
+    def sample() -> None:
+        """Ask for confirmation in a throwaway command."""
+        confirm(
+            make_environment(tmp_path, interactive=True),
+            False,
+            False,
+            ["a draft exists"],
+        )
+        click.echo("went ahead")
+
+    declined = runner.invoke(sample, input="\n")
+
+    assert declined.exit_code == 1
+    assert "went ahead" not in declined.output
