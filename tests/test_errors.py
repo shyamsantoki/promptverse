@@ -2,7 +2,7 @@
 
 import pytest
 
-from promptverse.errors import ErrorCode, PromptverseError, WarningCode
+from promptverse.errors import ErrorCode, PromptverseError, WarningCode, format_warning
 
 
 @pytest.mark.parametrize("code", list(ErrorCode))
@@ -65,3 +65,10 @@ def test_warning_code_value_is_the_member_name_with_prefix(code: WarningCode) ->
 def test_warning_codes_do_not_overlap_with_error_codes() -> None:
     """A code is either an error or a warning, never both."""
     assert {c.value for c in WarningCode}.isdisjoint({c.value for c in ErrorCode})
+
+
+def test_format_warning_mirrors_the_error_line() -> None:
+    """A warning is printed as warning[CODE]: message."""
+    assert format_warning(WarningCode.NO_ACTIVE, "nothing is active") == (
+        "warning[W_NO_ACTIVE]: nothing is active"
+    )
