@@ -121,3 +121,16 @@ class PromptverseError(Exception):
         lines = [f"error[{self.code}]: {self.message}"]
         lines.extend(f"  hint: {hint}" for hint in self.hints)
         return "\n".join(lines)
+
+
+def format_warning(code: WarningCode, message: str) -> str:
+    """Write a warning the way commands print it to stderr.
+
+    Args:
+        code: The warning code.
+        message: What is wrong.
+
+    Returns:
+        ``warning[CODE]: message``, the counterpart of ``PromptverseError.render``.
+    """
+    return f"warning[{code}]: {message}"
