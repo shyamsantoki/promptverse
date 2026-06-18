@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 from builders import FIRST, SECOND, make_state, make_version
 
-from promptverse.activation import Activation, Command, Move, plan_activation
+from promptverse.activation import (
+    Activation,
+    Command,
+    Move,
+    input_warnings,
+    plan_activation,
+)
 from promptverse.apply import apply_plan
 from promptverse.authoring import plan_add
 from promptverse.errors import ErrorCode, PromptverseError
@@ -17,7 +23,7 @@ from promptverse.hashing import compute_hash
 from promptverse.model import version_from_document
 from promptverse.moves import resolve_move
 from promptverse.plan import Operation, WriteFile
-from promptverse.promptdoc import PromptInfo
+from promptverse.promptdoc import PromptInfo, PromptInput
 from promptverse.store import PromptState, read_prompt
 from promptverse.template import TEMPLATE_BODY
 from promptverse.validate import validate_prompt
@@ -238,3 +244,17 @@ def test_a_prompt_activated_on_disk_validates_clean(tmp_path: Path) -> None:
     assert reread.active == new.version_id
     assert reread.versions[new.version_id].is_sealed
     assert validate_prompt(reread) == []
+
+
+def test_input_warnings_lists_undeclared_placeholders_in_order_of_first_use() -> None:
+    """Declared names are skipped and repeats are listed once."""
+    body = f"{DOLLAR}{{b}} {DOLLAR}{{a}} {DOLLAR}{{b}} {DOLLAR}{{c}}"
+
+    warnings = input_warnings([PromptInput("a")], body)
+
+    assert [w.split("'")[1] for w in warnings] == ["b", "c"]
+
+
+def test_input_warnings_is_empty_without_declared_inputs() -> None:
+    """Nothing to compare against."""
+    assert input_warnings([], f"{DOLLAR}{{a}}") == ()
