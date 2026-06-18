@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from promptverse.activation import check_draft, input_warnings, seal_version
 from promptverse.config import CONFIG_FILE, render_config, resolve_dir
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import render_document
@@ -16,6 +17,7 @@ from promptverse.model import (
     version_to_document,
 )
 from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
+from promptverse.pointers import render_active
 from promptverse.promptdoc import PromptInfo, render_prompt_md
 from promptverse.resolve import validate_name
 from promptverse.store import (
@@ -28,6 +30,7 @@ from promptverse.store import (
 INIT_LABEL = "init"
 DEFAULT_MESSAGE = "Initial version"
 NO_ACTIVE_NOTE = "VERSION stays empty until the first upgrade"
+ACTIVE_NOTE = "the root is sealed and VERSION points at it"
 
 
 def plan_init(
@@ -113,11 +116,15 @@ class NewPrompt:
         version_id: The ID given to the root version.
         preview: The same files at their final paths, for ``--dry-run``, so the
             random staging name is never shown.
+        activated: Whether the root is sealed and active.
+        warnings: Notes for stderr, such as placeholders missing from the inputs.
     """
 
     plan: Plan
     version_id: str
     preview: Plan
+    activated: bool = False
+    warnings: tuple[str, ...] = ()
 
 
 def require_new_prompt(name: str, exists: bool) -> None:
@@ -152,6 +159,7 @@ def plan_add(
     token: str,
     *,
     exists: bool,
+    activate: bool = False,
 ) -> NewPrompt:
     """Plan a new prompt: PROMPT.md, a draft root version and an empty VERSION.
 
@@ -168,13 +176,16 @@ def plan_add(
         now: The current time, which gives the root its ID.
         token: A random suffix for the staging directory name.
         exists: Whether a directory for this prompt already exists.
+        activate: Whether to seal the root and make it active, with the checks of
+            ``upgrade``. A template or empty body is refused, and nothing is planned.
 
     Returns:
         The plan and the new root's ID.
 
     Raises:
         PromptverseError: With ``E_BAD_NAME``, ``E_PROMPT_EXISTS`` or
-            ``E_BAD_MESSAGE``.
+            ``E_BAD_MESSAGE``, or the draft errors when activating a root that is
+            not ready.
     """
     require_new_prompt(name, exists)
     version_id = next_id(now, None, set())
@@ -185,10 +196,15 @@ def plan_add(
         parent=None,
         body=normalize_newlines(body),
     )
+    warnings: tuple[str, ...] = ()
+    if activate:
+        check_draft(version, None, force=False)
+        version = seal_version(version, now)
+        warnings = input_warnings(info.inputs, version.body)
     files = {
         PROMPT_FILE: render_prompt_md(info, [version]),
         f"{version_id}{VERSION_SUFFIX}": render_document(version_to_document(version)),
-        ACTIVE_FILE: "",
+        ACTIVE_FILE: render_active(version_id) if activate else "",
     }
     staging = prompts_dir / f"{TEMP_PREFIX}{token}"
     final = prompts_dir / name
@@ -201,7 +217,11 @@ def plan_add(
     return NewPrompt(
         plan=Plan(operations=(*build, RenameDir(staging, final))),
         version_id=version_id,
-        preview=Plan(operations=show, notes=(NO_ACTIVE_NOTE,)),
+        preview=Plan(
+            operations=show, notes=(ACTIVE_NOTE if activate else NO_ACTIVE_NOTE,)
+        ),
+        activated=activate,
+        warnings=warnings,
     )
 
 
