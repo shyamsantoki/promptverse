@@ -5,8 +5,9 @@ from datetime import datetime
 from pathlib import Path
 
 from promptverse.activation import check_draft, input_warnings, seal_version
+from promptverse.changelog import update_changelog
 from promptverse.config import CONFIG_FILE, render_config, resolve_dir
-from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.errors import ErrorCode, PromptverseError, WarningCode, format_warning
 from promptverse.frontmatter import render_document
 from promptverse.graph import build_graph
 from promptverse.hashing import normalize_newlines
@@ -295,3 +296,78 @@ def select_parent(state: PromptState, token: str | None) -> str:
             ["run: prompt validate"],
         )
     return state.active
+
+
+@dataclass(frozen=True)
+class NewVersion:
+    """What ``prompt update`` is about to create.
+
+    Attributes:
+        plan: The new version file and the refreshed changelog.
+        version_id: The ID of the new draft.
+        parent_id: The version it is derived from.
+        drafts: The drafts that already existed, which the user is asked about.
+        warnings: Notes for stderr, such as a PROMPT.md without changelog markers.
+    """
+
+    plan: Plan
+    version_id: str
+    parent_id: str
+    drafts: tuple[str, ...]
+    warnings: tuple[str, ...] = ()
+
+
+def plan_update(
+    state: PromptState, parent_id: str, message: str, version_type: str, now: datetime
+) -> NewVersion:
+    """Plan a new draft derived from a version.
+
+    The draft starts as an exact copy of its parent's body and config, so the author
+    can edit it. ``VERSION`` is never changed.
+
+    Args:
+        state: The prompt as read from disk. It must have loaded cleanly.
+        parent_id: The version to derive from. It must exist.
+        message: The one line description of the change.
+        version_type: A configured type, already checked.
+        now: The current time, which gives the new version its ID.
+
+    Returns:
+        The plan, the new ID and the drafts that already existed.
+
+    Raises:
+        PromptverseError: With ``E_BAD_MESSAGE``, or ``E_FRONTMATTER`` if PROMPT.md
+            exists but its front matter is broken.
+    """
+    parent = state.versions[parent_id]
+    version = Version(
+        id=next_id(now, parent_id, set(state.versions)),
+        type=version_type,
+        message=validate_message(message),
+        parent=parent_id,
+        body=parent.body,
+        config=parent.config,
+    )
+    path = state.path / f"{version.id}{VERSION_SUFFIX}"
+    operations = [
+        WriteFile(path, render_document(version_to_document(version)), is_new=True)
+    ]
+    warnings: tuple[str, ...] = ()
+    if state.prompt_md is not None:
+        everything = [*state.versions.values(), version]
+        updated = update_changelog(state.prompt_md, everything, PROMPT_FILE)
+        if updated is None:
+            warnings = (
+                format_warning(
+                    WarningCode.CHANGELOG_MARKERS,
+                    "PROMPT.md has no changelog markers, so the changelog is stale",
+                ),
+            )
+        else:
+            operations.append(
+                WriteFile(state.path / PROMPT_FILE, updated, is_new=False)
+            )
+    drafts = tuple(
+        sorted(item.id for item in state.versions.values() if not item.is_sealed)
+    )
+    return NewVersion(Plan(tuple(operations)), version.id, parent_id, drafts, warnings)
