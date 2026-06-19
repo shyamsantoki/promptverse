@@ -147,3 +147,13 @@ def test_plan_update_adds_the_new_line_to_the_changelog() -> None:
         in changelog
     )
     assert render_line(state.versions[SECOND]) in changelog
+
+
+def test_plan_update_derives_from_any_version_not_only_the_active_one() -> None:
+    """A branch can start from an older sealed version."""
+    state = with_prompt_md(two_versions(), active=SECOND)
+
+    new = plan_update(state, FIRST, "other idea", "fix", NOW)
+
+    assert new.parent_id == FIRST
+    assert f"{FIRST} -> {NEW_ID}" in written(new.plan.operations)["PROMPT.md"]
