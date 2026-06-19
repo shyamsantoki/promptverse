@@ -8,6 +8,7 @@ from promptverse.activation import check_draft, input_warnings, seal_version
 from promptverse.config import CONFIG_FILE, render_config, resolve_dir
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import render_document
+from promptverse.graph import build_graph
 from promptverse.hashing import normalize_newlines
 from promptverse.ids import next_id
 from promptverse.model import (
@@ -19,12 +20,13 @@ from promptverse.model import (
 from promptverse.plan import MakeDir, Plan, RenameDir, WriteFile
 from promptverse.pointers import render_active
 from promptverse.promptdoc import PromptInfo, render_prompt_md
-from promptverse.resolve import validate_name
+from promptverse.resolve import resolve_target, validate_name
 from promptverse.store import (
     ACTIVE_FILE,
     PROMPT_FILE,
     TEMP_PREFIX,
     VERSION_SUFFIX,
+    PromptState,
 )
 
 INIT_LABEL = "init"
@@ -262,3 +264,34 @@ def validate_type(version_type: str, allowed: tuple[str, ...]) -> str:
             [f"types are: {', '.join(allowed)}"],
         )
     return version_type
+
+
+def select_parent(state: PromptState, token: str | None) -> str:
+    """Pick the version a new version is derived from.
+
+    Args:
+        state: The prompt as read from disk.
+        token: The ``--version`` value, or None to use the active version.
+
+    Returns:
+        The ID of the parent.
+
+    Raises:
+        PromptverseError: With ``E_NO_ACTIVE`` when nothing is active and no version
+            was given, or the resolution errors for a token that matches nothing.
+    """
+    if token is not None:
+        return resolve_target(build_graph(state.versions.values()), state.tags, token)
+    if state.active is None:
+        raise PromptverseError(
+            ErrorCode.NO_ACTIVE,
+            "nothing is active, so there is no parent to derive from",
+            ["pass --version PARENT"],
+        )
+    if state.active not in state.versions:
+        raise PromptverseError(
+            ErrorCode.ACTIVE_MISSING,
+            f"VERSION names {state.active}, which does not exist",
+            ["run: prompt validate"],
+        )
+    return state.active
