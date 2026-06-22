@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from builders import (
     FIRST,
     SECOND,
@@ -57,3 +58,34 @@ def test_update_uses_the_type_option_and_the_configured_default(tmp_path: Path) 
     run_cli(project, "update", "--name", "bot", "-m", "x", "--type", "refactor")
 
     assert "type: refactor\n" in bot_file(project, f"{CHILD_ID}.md")
+
+
+@pytest.mark.parametrize(
+    ("bad", "reason"),
+    [("initial", "is reserved for roots"), ("nope", "is not configured")],
+)
+def test_update_rejects_initial_and_unknown_types(
+    tmp_path: Path, bad: str, reason: str
+) -> None:
+    """E_BAD_TYPE lists the configured ones, and nothing is written."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x", "--type", bad)
+
+    assert result.exit_code == 1
+    assert f"error[E_BAD_TYPE]: the type '{bad}' {reason}" in result.stderr
+    assert "hint: types are: fix, feature, refactor, chore" in result.stderr
+    assert not (project / "prompts" / "bot" / f"{CHILD_ID}.md").exists()
+
+
+def test_update_can_derive_from_another_version(tmp_path: Path) -> None:
+    """--version names the parent, by ID, prefix or tag."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(
+        project, "update", "--name", "bot", "-m", "branch", "--version", FIRST
+    )
+
+    assert result.stdout.startswith(f"Created draft {NEW_ID} from {FIRST}\n")
+    assert f"parent: {FIRST}\n" in bot_file(project, f"{NEW_ID}.md")
+    assert bot_file(project, f"{NEW_ID}.md").endswith("---\n\nOne\n")
