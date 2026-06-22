@@ -192,3 +192,32 @@ def test_update_asks_on_a_terminal_and_a_no_or_empty_answer_aborts(
 
     assert (result.exit_code == 0) is created
     assert (project / "prompts" / "bot" / f"{NEW_ID}.md").exists() is created
+
+
+def test_update_dry_run_shows_the_plan_and_never_asks(tmp_path: Path) -> None:
+    """Even with a draft present, a dry run needs no confirmation."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(THIRD, FIRST, body="Draft\n"),
+    ]
+    project = setup_bot(tmp_path, versions, active=FIRST)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x", "--dry-run")
+
+    assert result.exit_code == 0
+    assert result.stdout == (
+        "Planned changes:\n"
+        f"  create prompts/bot/{NEW_ID}.md\n"
+        "  change prompts/bot/PROMPT.md\n"
+    )
+    assert not (project / "prompts" / "bot" / f"{NEW_ID}.md").exists()
+
+
+def test_update_quiet_prints_nothing(tmp_path: Path) -> None:
+    """-q hides the report but still creates the draft."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x", "-q")
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert (project / "prompts" / "bot" / f"{CHILD_ID}.md").is_file()
