@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from builders import FIRST, SECOND, make_state, make_version
+from builders import FIRST, SECOND, THIRD, make_state, make_version
 
 from promptverse.authoring import plan_update, select_parent, validate_type
 from promptverse.changelog import render_line
@@ -157,3 +157,31 @@ def test_plan_update_derives_from_any_version_not_only_the_active_one() -> None:
 
     assert new.parent_id == FIRST
     assert f"{FIRST} -> {NEW_ID}" in written(new.plan.operations)["PROMPT.md"]
+
+
+def test_plan_update_reports_the_drafts_that_already_exist() -> None:
+    """The caller asks for confirmation when this is not empty."""
+    versions = [*two_versions(), make_version(THIRD, SECOND, body="Draft\n")]
+    state = with_prompt_md(versions, active=SECOND)
+
+    assert plan_update(state, SECOND, "m", "fix", NOW).drafts == (THIRD,)
+    assert (
+        plan_update(
+            with_prompt_md(two_versions(), SECOND), SECOND, "m", "fix", NOW
+        ).drafts
+        == ()
+    )
+
+
+def test_plan_update_moves_past_a_parent_id_that_is_not_earlier_than_the_clock() -> (
+    None
+):
+    """A parent from the future still gets a later child, so IDs sort correctly."""
+    future = make_version("20271231T000000Z", None, body="x\n", sealed=True)
+    state = make_state(
+        future, prompt_md=render_prompt_md(PromptInfo(None, None, (), (), ()), [future])
+    )
+
+    assert (
+        plan_update(state, future.id, "m", "fix", NOW).version_id == "20271231T000001Z"
+    )
