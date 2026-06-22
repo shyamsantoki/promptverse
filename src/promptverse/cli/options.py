@@ -90,3 +90,31 @@ def confirm_options[F: Callable[..., Any]](command: F) -> F:
         is_flag=True,
         help="Skip confirmation prompts.",
     )(command)
+
+
+def read_options[F: Callable[..., Any]](command: F) -> F:
+    """Add ``--json`` and ``--local`` to commands that print information.
+
+    Args:
+        command: The command function to decorate.
+
+    Returns:
+        The same function with ``--json`` and ``--local`` attached.
+    """
+    options = [
+        click.option(
+            "--json",
+            "as_json",
+            is_flag=True,
+            help="Print machine-readable JSON and nothing else on stdout.",
+        ),
+        click.option(
+            "--local",
+            "local",
+            is_flag=True,
+            help="Show times in the local time zone instead of UTC.",
+        ),
+    ]
+    for option in reversed(options):
+        command = option(command)
+    return command
