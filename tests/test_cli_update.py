@@ -157,3 +157,38 @@ def test_update_beside_an_existing_draft_needs_confirmation(tmp_path: Path) -> N
     assert f"hint:   {THIRD} [fix] a change" in result.stderr
     assert "hint: pass --yes to go ahead" in result.stderr
     assert not (project / "prompts" / "bot" / f"{NEW_ID}.md").exists()
+
+
+def test_update_beside_an_existing_draft_goes_ahead_with_yes(tmp_path: Path) -> None:
+    """--yes skips the question."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(THIRD, FIRST, body="Draft\n"),
+    ]
+    project = setup_bot(tmp_path, versions, active=FIRST)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x", "--yes")
+
+    assert result.exit_code == 0
+    assert (project / "prompts" / "bot" / f"{NEW_ID}.md").is_file()
+
+
+@pytest.mark.parametrize(
+    ("answer", "created"), [("y\n", True), ("n\n", False), ("\n", False)]
+)
+def test_update_asks_on_a_terminal_and_a_no_or_empty_answer_aborts(
+    tmp_path: Path, answer: str, created: bool
+) -> None:
+    """The default is no."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(THIRD, FIRST, body="Draft\n"),
+    ]
+    project = setup_bot(tmp_path, versions, active=FIRST)
+
+    result = run_cli(
+        project, "update", "--name", "bot", "-m", "x", interactive=True, answers=answer
+    )
+
+    assert (result.exit_code == 0) is created
+    assert (project / "prompts" / "bot" / f"{NEW_ID}.md").exists() is created
