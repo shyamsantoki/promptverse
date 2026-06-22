@@ -195,7 +195,8 @@ def test_placeholders_missing_from_the_inputs_become_warnings() -> None:
 
     assert result.changed is True
     assert result.warnings == (
-        "the body uses the placeholder 'tone', which is not listed under inputs",
+        "warning[W_UNDECLARED_INPUT]: the body uses the placeholder 'tone', "
+        "which is not listed under inputs",
     )
 
 

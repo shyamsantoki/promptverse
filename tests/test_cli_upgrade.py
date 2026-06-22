@@ -220,7 +220,7 @@ def test_upgrade_warns_about_placeholders_missing_from_the_inputs(
     assert result.exit_code == 0
     assert result.stdout == f"upgrade: none -> {FIRST} (sealed)\n"
     assert result.stderr == (
-        "warning: the body uses the placeholder 'tone', "
+        "warning[W_UNDECLARED_INPUT]: the body uses the placeholder 'tone', "
         "which is not listed under inputs\n"
     )
 

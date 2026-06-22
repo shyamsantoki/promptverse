@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
-from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.errors import ErrorCode, PromptverseError, WarningCode, format_warning
 from promptverse.frontmatter import render_document
 from promptverse.graph import (
     Graph,
@@ -230,7 +230,10 @@ def input_warnings(inputs: Sequence[PromptInput], body: str) -> tuple[str, ...]:
         return ()
     declared = {item.name for item in inputs}
     return tuple(
-        f"the body uses the placeholder '{name}', which is not listed under inputs"
+        format_warning(
+            WarningCode.UNDECLARED_INPUT,
+            f"the body uses the placeholder '{name}', which is not listed under inputs",
+        )
         for name in find_placeholders(body)
         if name not in declared
     )

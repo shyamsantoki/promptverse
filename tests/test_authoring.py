@@ -405,7 +405,8 @@ def test_plan_add_with_activate_warns_about_undeclared_placeholders() -> None:
     body = f"{chr(36)}{{a}} {chr(36)}{{b}}\n"
 
     assert add(body=body, activate=True, info=info).warnings == (
-        "the body uses the placeholder 'b', which is not listed under inputs",
+        "warning[W_UNDECLARED_INPUT]: the body uses the placeholder 'b', "
+        "which is not listed under inputs",
     )
 
 

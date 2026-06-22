@@ -390,7 +390,8 @@ def test_add_activate_warns_about_placeholders_missing_from_the_inputs(
 
     assert result.exit_code == 0
     assert result.stderr == (
-        "warning: the body uses the placeholder 'b', which is not listed under inputs\n"
+        "warning[W_UNDECLARED_INPUT]: the body uses the placeholder 'b', "
+        "which is not listed under inputs\n"
     )
 
 
