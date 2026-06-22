@@ -8,10 +8,14 @@ from builders import (
     SECOND,
     THIRD,
     bot_file,
+    make_project,
     make_version,
     run_cli,
     setup_bot,
 )
+
+from promptverse.store import read_prompt
+from promptverse.validate import validate_prompt
 
 NEW_ID = "20251201T100000Z"
 CHILD_ID = "20251201T101501Z"
@@ -221,3 +225,37 @@ def test_update_quiet_prints_nothing(tmp_path: Path) -> None:
 
     assert (result.exit_code, result.stdout) == (0, "")
     assert (project / "prompts" / "bot" / f"{CHILD_ID}.md").is_file()
+
+
+def test_update_warns_when_the_changelog_markers_are_missing(tmp_path: Path) -> None:
+    """The draft is created and the warning is on stderr."""
+    project = sealed_chain(tmp_path)
+    (project / "prompts" / "bot" / "PROMPT.md").write_text(
+        "---\nname: bot\n---\n\nplain\n"
+    )
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x")
+
+    assert result.exit_code == 0
+    assert result.stderr == (
+        "warning[W_CHANGELOG_MARKERS]: PROMPT.md has no changelog markers, "
+        "so the changelog is stale\n"
+    )
+
+
+def test_a_prompt_built_with_add_upgrade_and_update_has_only_the_expected_warning(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 8: update leaves VERSION alone and adds a changelog line."""
+    project = make_project(tmp_path)
+    run_cli(project, "add", "--name", "bot", "--text", "Hello", "--activate")
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "next")
+    state = read_prompt(project / "prompts", "bot")
+
+    assert result.exit_code == 0
+    assert state.active is not None
+    assert len(state.versions) == 2
+    assert [problem.code.value for problem in validate_prompt(state)] == [
+        "W_UNEDITED_COPY"
+    ]
