@@ -5,7 +5,12 @@ from pathlib import Path
 import click
 from click.testing import CliRunner
 
-from promptverse.cli.options import common_options, confirm_options, mutating_options
+from promptverse.cli.options import (
+    common_options,
+    confirm_options,
+    mutating_options,
+    read_options,
+)
 
 
 @click.command()
@@ -74,3 +79,20 @@ def test_yes_defaults_to_off_and_has_a_long_and_a_short_form() -> None:
         "True",
         "True",
     ]
+
+
+@click.command()
+@read_options
+def reading(as_json: bool, local: bool) -> None:
+    """Print the read options it received."""
+    click.echo(f"{as_json} {local}")
+
+
+def test_read_options_default_to_off_and_turn_on_by_name() -> None:
+    """--json and --local are independent switches."""
+    runner = CliRunner()
+
+    assert [
+        runner.invoke(reading, args).output.strip()
+        for args in ([], ["--json"], ["--local"], ["--json", "--local"])
+    ] == ["False False", "True False", "False True", "True True"]
