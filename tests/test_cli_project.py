@@ -10,6 +10,7 @@ from builders import make_environment
 from promptverse.cli.project import (
     choose_prompt,
     confirm,
+    emit_warning,
     load_project,
     load_prompt,
     require_option,
@@ -253,3 +254,20 @@ def test_confirm_aborts_when_the_user_says_no(tmp_path: Path) -> None:
 
     assert declined.exit_code == 1
     assert "went ahead" not in declined.output
+
+
+@pytest.mark.parametrize(
+    ("text", "printed"),
+    [
+        ("plain note", "warning: plain note\n"),
+        ("warning[W_NO_ACTIVE]: coded", "warning[W_NO_ACTIVE]: coded\n"),
+        ("warning: already prefixed", "warning: already prefixed\n"),
+    ],
+)
+def test_emit_warning_prefixes_plain_text_and_keeps_coded_text(
+    capsys: pytest.CaptureFixture[str], text: str, printed: str
+) -> None:
+    """Both forms end up on stderr as a warning line."""
+    emit_warning(text)
+
+    assert capsys.readouterr().err == printed
