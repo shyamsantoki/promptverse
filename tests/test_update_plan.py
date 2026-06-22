@@ -185,3 +185,34 @@ def test_plan_update_moves_past_a_parent_id_that_is_not_earlier_than_the_clock()
     assert (
         plan_update(state, future.id, "m", "fix", NOW).version_id == "20271231T000001Z"
     )
+
+
+def test_plan_update_rejects_a_bad_message() -> None:
+    """E_BAD_MESSAGE, before anything is planned."""
+    with pytest.raises(PromptverseError) as caught:
+        plan_update(with_prompt_md(two_versions()), SECOND, "two\nlines", "fix", NOW)
+
+    assert caught.value.code is ErrorCode.BAD_MESSAGE
+
+
+def test_plan_update_warns_when_the_changelog_markers_are_missing() -> None:
+    """The version is still created and PROMPT.md is left alone."""
+    state = make_state(
+        *two_versions(), prompt_md="---\nname: bot\n---\n\nno markers here\n"
+    )
+
+    new = plan_update(state, SECOND, "m", "fix", NOW)
+
+    assert set(written(new.plan.operations)) == {f"{NEW_ID}.md"}
+    assert new.warnings == (
+        "warning[W_CHANGELOG_MARKERS]: PROMPT.md has no changelog markers, "
+        "so the changelog is stale",
+    )
+
+
+def test_plan_update_skips_the_changelog_when_there_is_no_prompt_md() -> None:
+    """Update does not invent a missing file, validate reports it."""
+    new = plan_update(make_state(*two_versions()), SECOND, "m", "fix", NOW)
+
+    assert set(written(new.plan.operations)) == {f"{NEW_ID}.md"}
+    assert new.warnings == ()
