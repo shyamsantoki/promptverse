@@ -89,3 +89,42 @@ def test_update_can_derive_from_another_version(tmp_path: Path) -> None:
     assert result.stdout.startswith(f"Created draft {NEW_ID} from {FIRST}\n")
     assert f"parent: {FIRST}\n" in bot_file(project, f"{NEW_ID}.md")
     assert bot_file(project, f"{NEW_ID}.md").endswith("---\n\nOne\n")
+
+
+def test_update_with_nothing_active_needs_a_parent(tmp_path: Path) -> None:
+    """E_NO_ACTIVE with the flag to pass."""
+    project = setup_bot(
+        tmp_path, [make_version(FIRST, None, body="One\n", sealed=True)]
+    )
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_ACTIVE]" in result.stderr
+    assert "hint: pass --version PARENT" in result.stderr
+
+
+def test_update_needs_a_message_when_it_cannot_ask(tmp_path: Path) -> None:
+    """E_MISSING_OPTION names the flag."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(project, "update", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "error[E_MISSING_OPTION]: missing required option --message\n"
+        "  hint: pass --message VALUE\n"
+    )
+
+
+def test_update_asks_for_the_message_on_a_terminal(tmp_path: Path) -> None:
+    """The answer becomes the message."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(
+        project, "update", "--name", "bot", interactive=True, answers="asked for\n"
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith("Message: asked for\n")
+    assert "message: asked for\n" in bot_file(project, f"{CHILD_ID}.md")
