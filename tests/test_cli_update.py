@@ -6,6 +6,7 @@ import pytest
 from builders import (
     FIRST,
     SECOND,
+    THIRD,
     bot_file,
     make_version,
     run_cli,
@@ -128,3 +129,31 @@ def test_update_asks_for_the_message_on_a_terminal(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert result.stdout.startswith("Message: asked for\n")
     assert "message: asked for\n" in bot_file(project, f"{CHILD_ID}.md")
+
+
+@pytest.mark.parametrize("message", ["", "two\nlines", "x" * 201])
+def test_update_rejects_a_bad_message(tmp_path: Path, message: str) -> None:
+    """E_BAD_MESSAGE for an empty, multi-line or long message."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", message)
+
+    assert result.exit_code == 1
+    assert "error[E_BAD_MESSAGE]" in result.stderr
+
+
+def test_update_beside_an_existing_draft_needs_confirmation(tmp_path: Path) -> None:
+    """Without a terminal or --yes, the drafts are listed and nothing is written."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(THIRD, FIRST, body="Draft\n"),
+    ]
+    project = setup_bot(tmp_path, versions, active=FIRST)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "x")
+
+    assert result.exit_code == 1
+    assert "error[E_CONFIRMATION_REQUIRED]: this needs confirmation" in result.stderr
+    assert f"hint:   {THIRD} [fix] a change" in result.stderr
+    assert "hint: pass --yes to go ahead" in result.stderr
+    assert not (project / "prompts" / "bot" / f"{NEW_ID}.md").exists()
