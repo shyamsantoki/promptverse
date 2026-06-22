@@ -14,7 +14,7 @@ from promptverse.authoring import (
 )
 from promptverse.cli.env import Environment, is_interactive
 from promptverse.cli.options import common_options, mutating_options
-from promptverse.cli.project import load_project
+from promptverse.cli.project import emit_warning, load_project
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import render_plan, show_path
 from promptverse.promptdoc import PromptInfo, PromptInput, parse_input_option
@@ -263,7 +263,7 @@ def add_command(
         activate=activate,
     )
     for warning in new.warnings:
-        click.echo(f"warning: {warning}", err=True)
+        emit_warning(warning)
     if dry_run:
         click.echo(render_plan(new.preview, project.root))
         return

@@ -10,7 +10,7 @@ from promptverse.activation import Activation, Command, plan_activation
 from promptverse.apply import apply_plan
 from promptverse.cli.env import Environment
 from promptverse.cli.options import common_options, mutating_options
-from promptverse.cli.project import load_project, load_prompt
+from promptverse.cli.project import emit_warning, load_project, load_prompt
 from promptverse.config import Config
 from promptverse.graph import build_graph
 from promptverse.moves import resolve_move
@@ -36,7 +36,7 @@ def emit_result(
         quiet: Whether to hide the summary line after a real change.
     """
     for warning in result.warnings:
-        click.echo(f"warning: {warning}", err=True)
+        emit_warning(warning)
     if not result.changed:
         click.echo(result.summary)
         return

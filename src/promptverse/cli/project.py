@@ -146,3 +146,14 @@ def confirm(env: Environment, yes: bool, no_input: bool, details: list[str]) -> 
     for line in details:
         click.echo(line, err=True)
     click.confirm("Proceed?", default=False, abort=True)
+
+
+def emit_warning(warning: str) -> None:
+    """Print a warning to stderr, adding ``warning: `` when it has no prefix.
+
+    Args:
+        warning: The text, either already written as ``warning[CODE]: ...`` or plain.
+    """
+    click.echo(
+        warning if warning.startswith("warning") else f"warning: {warning}", err=True
+    )
