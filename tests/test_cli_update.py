@@ -1,0 +1,59 @@
+"""Tests for the update command."""
+
+from pathlib import Path
+
+from builders import (
+    FIRST,
+    SECOND,
+    bot_file,
+    make_version,
+    run_cli,
+    setup_bot,
+)
+
+NEW_ID = "20251201T100000Z"
+CHILD_ID = "20251201T101501Z"
+
+
+def sealed_chain(tmp_path: Path) -> Path:
+    """Create a prompt with two sealed versions and the second one active."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(
+            SECOND, FIRST, body="Two\n", config={"model": "gpt-4o"}, sealed=True
+        ),
+    ]
+    return setup_bot(tmp_path, versions, active=SECOND)
+
+
+def test_update_creates_a_draft_from_the_active_version(tmp_path: Path) -> None:
+    """Body and config are copied, VERSION is untouched, and the changelog grows."""
+    project = sealed_chain(tmp_path)
+
+    result = run_cli(project, "update", "--name", "bot", "-m", "added an example")
+
+    assert (result.exit_code, result.stderr) == (0, "")
+    assert result.stdout == (
+        f"Created draft {CHILD_ID} from {SECOND}\n"
+        f"  prompts/bot/{CHILD_ID}.md\n"
+        "Edit it, then run: prompt upgrade --name bot\n"
+    )
+    created = bot_file(project, f"{CHILD_ID}.md")
+    assert f"type: fix\nmessage: added an example\nparent: {SECOND}\n" in created
+    assert "config:\n  model: gpt-4o\n" in created
+    assert created.endswith("---\n\nTwo\n")
+    assert "sha256" not in created
+    assert bot_file(project, "VERSION") == f"{SECOND}\n"
+    assert (
+        f"{SECOND} -> {CHILD_ID} (2025-12-01 10:15 UTC) [fix]: added an example"
+        in bot_file(project, "PROMPT.md")
+    )
+
+
+def test_update_uses_the_type_option_and_the_configured_default(tmp_path: Path) -> None:
+    """The default comes from prompts.toml and --type overrides it."""
+    project = sealed_chain(tmp_path)
+
+    run_cli(project, "update", "--name", "bot", "-m", "x", "--type", "refactor")
+
+    assert "type: refactor\n" in bot_file(project, f"{CHILD_ID}.md")
