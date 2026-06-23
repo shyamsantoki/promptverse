@@ -11,10 +11,13 @@ from promptverse.cli.options import common_options, json_option, read_options
 from promptverse.cli.project import emit_warning, load_project, load_prompt
 from promptverse.config import Config
 from promptverse.render import (
+    choose_glyphs,
     heads_to_json,
     list_to_json,
+    log_to_json,
     render_heads,
     render_list,
+    render_log,
     summarize,
 )
 from promptverse.store import PromptState, list_prompt_names, read_prompt
@@ -147,3 +150,36 @@ def heads_command(
         emit_json(heads_to_json(state))
     else:
         click.echo(render_heads(state))
+
+
+@click.command(name="log")
+@click.option("--name", metavar="NAME", help="The prompt to act on.")
+@click.option(
+    "--long", "long", is_flag=True, help="Add each version's time and file path."
+)
+@click.option(
+    "--ascii", "ascii_only", is_flag=True, help="Draw the tree with ASCII characters."
+)
+@common_options
+@read_options
+@click.pass_obj
+def log_command(
+    env: Environment,
+    name: str | None,
+    long: bool,
+    ascii_only: bool,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+    as_json: bool,
+    local: bool,
+) -> None:
+    """Draw the version tree of a prompt."""
+    project, state = open_prompt(env, config, name, no_input)
+    if as_json:
+        emit_json(log_to_json(state))
+        return
+    glyphs = choose_glyphs(ascii_only, env.stdout_encoding)
+    click.echo(
+        render_log(state, zone_for(env, local), glyphs, long=long, base=project.root)
+    )
