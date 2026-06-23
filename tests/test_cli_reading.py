@@ -184,3 +184,47 @@ def test_current_uses_the_only_prompt_on_a_terminal(tmp_path: Path) -> None:
     result = run_cli(project, "current", interactive=True)
 
     assert (result.stdout, result.stderr) == (f"{FIRST}\n", "Using prompt 'bot'\n")
+
+
+def forked(tmp_path: Path) -> Path:
+    """Create a prompt whose root has a sealed child and a draft child."""
+    versions = [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, body="Two\n", sealed=True),
+        make_version("20251203T090000Z", FIRST, body="Three\n"),
+    ]
+    return setup_bot(tmp_path, versions, active=SECOND)
+
+
+def test_heads_lists_each_branch_tip_with_its_status(tmp_path: Path) -> None:
+    """The active tip is marked, the draft is flagged."""
+    result = run_cli(forked(tmp_path), "heads", "--name", "bot")
+
+    assert (result.exit_code, result.stderr) == (0, "")
+    assert result.stdout == (
+        f"{SECOND}  [fix] a change  sealed (active)\n"
+        "20251203T090000Z  [fix] a change  draft\n"
+    )
+
+
+def test_heads_json_describes_each_tip(tmp_path: Path) -> None:
+    """The array from the spec."""
+    result = run_cli(forked(tmp_path), "heads", "--name", "bot", "--json")
+
+    assert [
+        (item["id"], item["sealed"], item["active"])
+        for item in json.loads(result.stdout)
+    ] == [
+        (SECOND, True, True),
+        ("20251203T090000Z", False, False),
+    ]
+
+
+def test_heads_of_a_prompt_with_no_versions_says_so(tmp_path: Path) -> None:
+    """An empty prompt has no tips."""
+    project = make_project(tmp_path)
+    (project / "prompts" / "empty").mkdir()
+
+    result = run_cli(project, "heads", "--name", "empty")
+
+    assert result.stdout == "No versions.\n"
