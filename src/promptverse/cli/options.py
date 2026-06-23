@@ -92,29 +92,47 @@ def confirm_options[F: Callable[..., Any]](command: F) -> F:
     )(command)
 
 
-def read_options[F: Callable[..., Any]](command: F) -> F:
-    """Add ``--json`` and ``--local`` to commands that print information.
+def json_option[F: Callable[..., Any]](command: F) -> F:
+    """Add ``--json`` to commands that print information.
 
     Args:
         command: The command function to decorate.
 
     Returns:
-        The same function with ``--json`` and ``--local`` attached.
+        The same function with ``--json`` attached.
     """
-    options = [
-        click.option(
-            "--json",
-            "as_json",
-            is_flag=True,
-            help="Print machine-readable JSON and nothing else on stdout.",
-        ),
-        click.option(
-            "--local",
-            "local",
-            is_flag=True,
-            help="Show times in the local time zone instead of UTC.",
-        ),
-    ]
-    for option in reversed(options):
-        command = option(command)
-    return command
+    return click.option(
+        "--json",
+        "as_json",
+        is_flag=True,
+        help="Print machine-readable JSON and nothing else on stdout.",
+    )(command)
+
+
+def local_option[F: Callable[..., Any]](command: F) -> F:
+    """Add ``--local`` to commands that print times.
+
+    Args:
+        command: The command function to decorate.
+
+    Returns:
+        The same function with ``--local`` attached.
+    """
+    return click.option(
+        "--local",
+        "local",
+        is_flag=True,
+        help="Show times in the local time zone instead of UTC.",
+    )(command)
+
+
+def read_options[F: Callable[..., Any]](command: F) -> F:
+    """Add ``--json`` and ``--local`` to commands that print information and times.
+
+    Args:
+        command: The command function to decorate.
+
+    Returns:
+        The same function with both options attached.
+    """
+    return json_option(local_option(command))
