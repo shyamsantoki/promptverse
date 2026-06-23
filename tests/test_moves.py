@@ -6,7 +6,7 @@ from builders import FIRST, SECOND, THIRD, make_version
 from promptverse.activation import Command, Move
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import Graph, build_graph
-from promptverse.moves import resolve_move
+from promptverse.moves import resolve_diff_pair, resolve_move
 
 FOURTH = "20251203T090000Z"
 FIFTH = "20251204T090000Z"
@@ -198,3 +198,72 @@ def test_an_active_version_that_does_not_exist_is_reported_first() -> None:
 
     assert error.code is ErrorCode.ACTIVE_MISSING
     assert error.message == f"VERSION names {FIFTH}, which does not exist"
+
+
+def pair(
+    graph: Graph, active: str | None, from_token: str | None, to_token: str | None
+) -> tuple[str, str]:
+    """Choose a diff pair with no tags."""
+    return resolve_diff_pair(graph, {}, active, from_token, to_token)
+
+
+def test_diff_defaults_to_the_active_version_against_its_parent() -> None:
+    """With no options, what is live is compared with what it came from."""
+    assert pair(line_graph(), THIRD, None, None) == (SECOND, THIRD)
+
+
+def test_diff_to_defaults_to_active_and_from_can_be_given() -> None:
+    """--from alone compares an older version with the active one."""
+    assert pair(line_graph(), THIRD, FIRST, None) == (FIRST, THIRD)
+
+
+def test_diff_from_defaults_to_the_parent_of_to() -> None:
+    """--to alone compares that version with its parent."""
+    assert pair(line_graph(), THIRD, None, SECOND) == (FIRST, SECOND)
+
+
+def test_diff_accepts_ids_prefixes_and_tags_for_both_sides() -> None:
+    """Plain targets work on either side."""
+    resolved = resolve_diff_pair(
+        line_graph(), {"stable": FIRST}, None, "stable", "20251202"
+    )
+
+    assert resolved == (FIRST, THIRD)
+
+
+def test_diff_can_compare_across_branches() -> None:
+    """Nothing requires the two to be related."""
+    assert pair(forked_graph(), None, THIRD, FOURTH) == (THIRD, FOURTH)
+
+
+def test_diff_without_to_and_nothing_active_is_an_error() -> None:
+    """E_NO_ACTIVE with the flag to pass."""
+    with pytest.raises(PromptverseError) as caught:
+        pair(line_graph(), None, None, None)
+
+    assert caught.value.code is ErrorCode.NO_ACTIVE
+    assert caught.value.hints == ("pass --to VERSION",)
+
+
+def test_diff_of_the_root_needs_from() -> None:
+    """E_NO_PARENT, with the flag to pass."""
+    with pytest.raises(PromptverseError) as caught:
+        pair(line_graph(), FIRST, None, None)
+
+    assert caught.value.code is ErrorCode.NO_PARENT
+    assert caught.value.hints == ("pass --from VERSION",)
+
+
+def test_diff_of_the_root_works_when_from_is_given() -> None:
+    """A root can be compared with any other version."""
+    assert pair(line_graph(), FIRST, THIRD, None) == (THIRD, FIRST)
+
+
+def test_diff_reports_a_parent_that_does_not_exist() -> None:
+    """A damaged tree is named, not crashed on."""
+    orphan = build_graph([make_version(SECOND, FIRST)])
+
+    with pytest.raises(PromptverseError) as caught:
+        pair(orphan, SECOND, None, None)
+
+    assert caught.value.code is ErrorCode.PARENT_MISSING
