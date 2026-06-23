@@ -228,3 +228,83 @@ def test_heads_of_a_prompt_with_no_versions_says_so(tmp_path: Path) -> None:
     result = run_cli(project, "heads", "--name", "empty")
 
     assert result.stdout == "No versions.\n"
+
+
+def test_log_draws_the_tree_with_markers(tmp_path: Path) -> None:
+    """Header, a blank line, then the versions with their status and markers."""
+    project = forked(tmp_path)
+    write = project / "prompts" / "bot" / "TAGS"
+    write.write_text(f"prod {SECOND}\n")
+
+    result = run_cli(project, "log", "--name", "bot")
+
+    lines = result.stdout.splitlines()
+    assert (result.exit_code, result.stderr) == (0, "")
+    assert lines[0] == f"bot   active: {SECOND}"
+    assert lines[1] == ""
+    assert "\u251c\u2500\u2500 " + SECOND in lines[3]
+    assert lines[3].endswith(
+        "sealed 2025-12-04 16:30 UTC  (head) (tag: prod) \u25c0 active"
+    )
+    assert lines[4].startswith("\u2514\u2500\u2500 20251203T090000Z")
+    assert lines[4].endswith("draft  (head)")
+
+
+def test_log_says_how_to_activate_when_nothing_is_active(tmp_path: Path) -> None:
+    """The header explains the next step."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hi\n")])
+
+    result = run_cli(project, "log", "--name", "bot")
+
+    assert result.stdout.splitlines()[0] == "bot   active: none (run: prompt upgrade)"
+
+
+def test_log_ascii_replaces_the_box_characters(tmp_path: Path) -> None:
+    """--ascii draws with plus signs and bars."""
+    result = run_cli(forked(tmp_path), "log", "--name", "bot", "--ascii")
+
+    assert "+-- " in result.stdout
+    assert "\u251c" not in result.stdout
+    assert "<- active" in result.stdout
+
+
+def test_log_falls_back_to_ascii_when_stdout_is_not_utf8(tmp_path: Path) -> None:
+    """The encoding of stdout decides, without any flag."""
+    project = forked(tmp_path)
+    env = replace(make_environment(project), stdout_encoding="ascii")
+
+    result = CliRunner().invoke(main, ["log", "--name", "bot"], obj=env)
+
+    assert "+-- " in result.stdout
+    assert "\u2514" not in result.stdout
+
+
+def test_log_long_adds_the_creation_time_and_the_file_path(tmp_path: Path) -> None:
+    """Paths are relative to the project root."""
+    result = run_cli(forked(tmp_path), "log", "--name", "bot", "--long")
+
+    assert f"created 2025-12-01 10:15 UTC  prompts/bot/{SECOND}.md" in result.stdout
+
+
+def test_log_json_has_every_version_and_nothing_else_on_stdout(tmp_path: Path) -> None:
+    """The shape from the spec."""
+    result = run_cli(forked(tmp_path), "log", "--name", "bot", "--json")
+    document = json.loads(result.stdout)
+
+    assert (document["name"], document["active"]) == ("bot", SECOND)
+    assert [item["id"] for item in document["versions"]] == [
+        FIRST,
+        SECOND,
+        "20251203T090000Z",
+    ]
+    assert document["versions"][0]["children"] == [SECOND, "20251203T090000Z"]
+
+
+def test_log_local_shows_the_sealed_time_in_the_local_zone(tmp_path: Path) -> None:
+    """--local uses the environment's zone."""
+    project = forked(tmp_path)
+    env = replace(make_environment(project), zone=timezone(timedelta(hours=2)))
+
+    result = CliRunner().invoke(main, ["log", "--name", "bot", "--local"], obj=env)
+
+    assert "sealed 2025-12-04 18:30 +02:00" in result.stdout
