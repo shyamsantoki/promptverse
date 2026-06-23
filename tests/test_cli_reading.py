@@ -129,3 +129,58 @@ def test_list_without_a_project_suggests_init(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "error[E_NO_CONFIG]" in result.stderr
+
+
+def test_current_prints_only_the_active_id(tmp_path: Path) -> None:
+    """A script can use stdout as it is."""
+    project = two_prompts(tmp_path)
+
+    result = run_cli(project, "current", "--name", "zeta")
+
+    assert (result.exit_code, result.stdout, result.stderr) == (0, f"{SECOND}\n", "")
+
+
+def test_current_with_nothing_active_prints_nothing_on_stdout_and_exits_1(
+    tmp_path: Path,
+) -> None:
+    """The message is on stderr, so scripts can test the exit code."""
+    project = two_prompts(tmp_path)
+
+    result = run_cli(project, "current", "--name", "alpha")
+
+    assert (result.exit_code, result.stdout) == (1, "")
+    assert result.stderr == "no active version\n"
+
+
+def test_current_json_has_the_name_and_version(tmp_path: Path) -> None:
+    """The success shape from the spec."""
+    result = run_cli(two_prompts(tmp_path), "current", "--name", "zeta", "--json")
+
+    assert json.loads(result.stdout) == {"name": "zeta", "version": SECOND}
+
+
+def test_current_json_with_nothing_active_leaves_stdout_empty(tmp_path: Path) -> None:
+    """On failure there is no JSON at all."""
+    result = run_cli(two_prompts(tmp_path), "current", "--name", "alpha", "--json")
+
+    assert (result.exit_code, result.stdout) == (1, "")
+
+
+def test_current_needs_a_name_when_there_are_several_prompts(tmp_path: Path) -> None:
+    """E_NAME_REQUIRED lists the names."""
+    result = run_cli(two_prompts(tmp_path), "current")
+
+    assert result.exit_code == 1
+    assert "error[E_NAME_REQUIRED]" in result.stderr
+    assert "hint: prompts: alpha, zeta" in result.stderr
+
+
+def test_current_uses_the_only_prompt_on_a_terminal(tmp_path: Path) -> None:
+    """The choice is announced on stderr and stdout stays the ID."""
+    project = setup_bot(
+        tmp_path, [make_version(FIRST, None, sealed=True)], active=FIRST
+    )
+
+    result = run_cli(project, "current", interactive=True)
+
+    assert (result.stdout, result.stderr) == (f"{FIRST}\n", "Using prompt 'bot'\n")
