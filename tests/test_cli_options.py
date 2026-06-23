@@ -8,6 +8,8 @@ from click.testing import CliRunner
 from promptverse.cli.options import (
     common_options,
     confirm_options,
+    json_option,
+    local_option,
     mutating_options,
     read_options,
 )
@@ -96,3 +98,26 @@ def test_read_options_default_to_off_and_turn_on_by_name() -> None:
         runner.invoke(reading, args).output.strip()
         for args in ([], ["--json"], ["--local"], ["--json", "--local"])
     ] == ["False False", "True False", "False True", "True True"]
+
+
+@click.command()
+@json_option
+def only_json(as_json: bool) -> None:
+    """Take --json and nothing else."""
+    click.echo(str(as_json))
+
+
+@click.command()
+@local_option
+def only_local(local: bool) -> None:
+    """Take --local and nothing else."""
+    click.echo(str(local))
+
+
+def test_json_and_local_can_be_taken_on_their_own() -> None:
+    """A command that prints no times need not accept --local."""
+    runner = CliRunner()
+
+    assert runner.invoke(only_json, ["--json"]).output.strip() == "True"
+    assert runner.invoke(only_local, ["--local"]).output.strip() == "True"
+    assert runner.invoke(only_json, ["--local"]).exit_code == 2
