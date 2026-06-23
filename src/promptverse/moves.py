@@ -147,3 +147,59 @@ def resolve_move(
     if relative is not None:
         return _relative_move(graph, active, text, relative)
     return Move(resolve_target(graph, tags, text))
+
+
+def resolve_diff_pair(
+    graph: Graph,
+    tags: Mapping[str, str],
+    active: str | None,
+    from_token: str | None,
+    to_token: str | None,
+) -> tuple[str, str]:
+    """Choose the two versions that ``prompt diff`` compares.
+
+    ``--to`` defaults to the active version, and ``--from`` defaults to the parent of
+    ``--to``.
+
+    Args:
+        graph: The versions of the prompt.
+        tags: Tag names mapped to version IDs.
+        active: The active version ID, or None.
+        from_token: The ``--from`` value, or None.
+        to_token: The ``--to`` value, or None.
+
+    Returns:
+        The IDs to compare, older side first.
+
+    Raises:
+        PromptverseError: With ``E_NO_ACTIVE`` if ``--to`` is missing and nothing is
+            active, ``E_NO_PARENT`` if ``--to`` is a root and ``--from`` is missing,
+            ``E_PARENT_MISSING`` if its parent does not exist, or the resolution
+            errors for a target that matches nothing.
+    """
+    if to_token is not None:
+        new = resolve_target(graph, tags, to_token)
+    elif active is not None and active in graph.versions:
+        new = active
+    else:
+        raise PromptverseError(
+            ErrorCode.NO_ACTIVE,
+            "nothing is active, so there is no version to compare",
+            ["pass --to VERSION"],
+        )
+    if from_token is not None:
+        return resolve_target(graph, tags, from_token), new
+    parent = graph.versions[new].parent
+    if parent is None:
+        raise PromptverseError(
+            ErrorCode.NO_PARENT,
+            f"{new} is the root, so it has no parent to compare with",
+            ["pass --from VERSION"],
+        )
+    if parent not in graph.versions:
+        raise PromptverseError(
+            ErrorCode.PARENT_MISSING,
+            f"the parent {parent} of {new} does not exist",
+            ["pass --from VERSION", "or run: prompt validate"],
+        )
+    return parent, new
