@@ -1,16 +1,23 @@
 """Tests for the commands that only read."""
 
 import json
+from dataclasses import replace
+from datetime import timedelta, timezone
 from pathlib import Path
 
 from builders import (
     FIRST,
     SECOND,
+    make_environment,
     make_project,
     make_version,
     run_cli,
+    setup_bot,
     write_prompt,
 )
+from click.testing import CliRunner
+
+from promptverse.cli import main
 
 
 def two_prompts(tmp_path: Path) -> Path:
@@ -92,3 +99,33 @@ def test_list_json_is_an_empty_array_for_an_empty_project(tmp_path: Path) -> Non
     result = run_cli(make_project(tmp_path), "list", "--json")
 
     assert json.loads(result.stdout) == []
+
+
+def test_list_shows_times_in_the_local_zone(tmp_path: Path) -> None:
+    """--local applies the environment's zone to the UPDATED column."""
+    project = two_prompts(tmp_path)
+    env = replace(make_environment(project), zone=timezone(timedelta(hours=2)))
+
+    result = CliRunner().invoke(main, ["list", "--local"], obj=env)
+
+    assert result.stdout.splitlines()[2].endswith("2025-12-01 12:15 +02:00")
+
+
+def test_list_warns_about_an_unreadable_file_but_still_lists(tmp_path: Path) -> None:
+    """A damaged prompt is still listed, and stderr names the skipped file."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hi\n", sealed=True)])
+    (project / "prompts" / "bot" / f"{SECOND}.md").write_text("no front matter")
+
+    result = run_cli(project, "list")
+
+    assert result.exit_code == 0
+    assert result.stderr.startswith(f"warning: could not read bot/{SECOND}.md: ")
+    assert result.stdout.splitlines()[1].split()[:5] == ["bot", "none", "1", "0", "1"]
+
+
+def test_list_without_a_project_suggests_init(tmp_path: Path) -> None:
+    """E_NO_CONFIG."""
+    result = run_cli(tmp_path, "list")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_CONFIG]" in result.stderr
