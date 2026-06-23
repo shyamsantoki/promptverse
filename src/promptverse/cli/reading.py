@@ -7,8 +7,9 @@ from pathlib import Path
 import click
 
 from promptverse.cli.env import Environment
-from promptverse.cli.options import common_options, read_options
-from promptverse.cli.project import emit_warning, load_project
+from promptverse.cli.options import common_options, json_option, read_options
+from promptverse.cli.project import emit_warning, load_project, load_prompt
+from promptverse.config import Config
 from promptverse.render import list_to_json, render_list, summarize
 from promptverse.store import PromptState, list_prompt_names, read_prompt
 
@@ -48,6 +49,28 @@ def warn_load_problems(state: PromptState) -> None:
         emit_warning(f"could not read {state.name}/{problem.file}: {reason}")
 
 
+def open_prompt(
+    env: Environment, config: Path | None, name: str | None, no_input: bool
+) -> tuple[Config, PromptState]:
+    """Load the project and one prompt for a read command.
+
+    Unreadable files are reported as warnings and do not stop the command.
+
+    Args:
+        env: The process facts.
+        config: The ``--config`` value.
+        name: The ``--name`` value.
+        no_input: Whether ``--no-input`` was given.
+
+    Returns:
+        The project and the prompt as read.
+    """
+    project = load_project(env, config)
+    state = load_prompt(env, project, name, no_input)
+    warn_load_problems(state)
+    return project, state
+
+
 @click.command(name="list")
 @common_options
 @read_options
@@ -73,3 +96,27 @@ def list_command(
         emit_json(list_to_json(summaries))
     else:
         click.echo(render_list(summaries, zone_for(env, local)))
+
+
+@click.command(name="current")
+@click.option("--name", metavar="NAME", help="The prompt to act on.")
+@common_options
+@json_option
+@click.pass_obj
+def current_command(
+    env: Environment,
+    name: str | None,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+    as_json: bool,
+) -> None:
+    """Print the active version ID, or exit 1 when nothing is active."""
+    _, state = open_prompt(env, config, name, no_input)
+    if state.active is None:
+        click.echo("no active version", err=True)
+        click.get_current_context().exit(1)
+    if as_json:
+        emit_json({"name": state.name, "version": state.active})
+    else:
+        click.echo(state.active)
