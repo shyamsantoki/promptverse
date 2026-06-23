@@ -7,7 +7,7 @@ from promptverse.cli.add import add_command
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
 from promptverse.cli.init import init_command
-from promptverse.cli.reading import current_command, list_command
+from promptverse.cli.reading import current_command, heads_command, list_command
 from promptverse.cli.seal import seal_command
 from promptverse.cli.update import update_command
 
@@ -29,3 +29,4 @@ main.add_command(seal_command)
 main.add_command(update_command)
 main.add_command(list_command)
 main.add_command(current_command)
+main.add_command(heads_command)

@@ -10,7 +10,13 @@ from promptverse.cli.env import Environment
 from promptverse.cli.options import common_options, json_option, read_options
 from promptverse.cli.project import emit_warning, load_project, load_prompt
 from promptverse.config import Config
-from promptverse.render import list_to_json, render_list, summarize
+from promptverse.render import (
+    heads_to_json,
+    list_to_json,
+    render_heads,
+    render_list,
+    summarize,
+)
 from promptverse.store import PromptState, list_prompt_names, read_prompt
 
 
@@ -120,3 +126,24 @@ def current_command(
         emit_json({"name": state.name, "version": state.active})
     else:
         click.echo(state.active)
+
+
+@click.command(name="heads")
+@click.option("--name", metavar="NAME", help="The prompt to act on.")
+@common_options
+@json_option
+@click.pass_obj
+def heads_command(
+    env: Environment,
+    name: str | None,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+    as_json: bool,
+) -> None:
+    """List the tips of every branch, with their status."""
+    _, state = open_prompt(env, config, name, no_input)
+    if as_json:
+        emit_json(heads_to_json(state))
+    else:
+        click.echo(render_heads(state))
