@@ -9,6 +9,7 @@ from promptverse.cli.group import PromptverseGroup
 from promptverse.cli.init import init_command
 from promptverse.cli.reading import (
     current_command,
+    diff_command,
     heads_command,
     list_command,
     log_command,
@@ -36,3 +37,4 @@ main.add_command(list_command)
 main.add_command(current_command)
 main.add_command(heads_command)
 main.add_command(log_command)
+main.add_command(diff_command)

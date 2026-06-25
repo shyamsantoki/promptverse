@@ -6,19 +6,23 @@ from pathlib import Path
 
 import click
 
-from promptverse.cli.env import Environment
+from promptverse.cli.env import Environment, use_color
 from promptverse.cli.options import common_options, json_option, read_options
 from promptverse.cli.project import emit_warning, load_project, load_prompt
 from promptverse.config import Config
+from promptverse.graph import build_graph
+from promptverse.moves import resolve_diff_pair
 from promptverse.render import (
     choose_glyphs,
     heads_to_json,
     list_to_json,
     log_to_json,
+    render_diff,
     render_heads,
     render_list,
     render_log,
     summarize,
+    versions_differ,
 )
 from promptverse.store import PromptState, list_prompt_names, read_prompt
 
@@ -183,3 +187,41 @@ def log_command(
     click.echo(
         render_log(state, zone_for(env, local), glyphs, long=long, base=project.root)
     )
+
+
+@click.command(name="diff")
+@click.option("--name", metavar="NAME", help="The prompt to act on.")
+@click.option(
+    "--from",
+    "from_token",
+    metavar="A",
+    help="The older version. Default: the parent of --to.",
+)
+@click.option(
+    "--to", "to_token", metavar="B", help="The newer version. Default: the active one."
+)
+@click.option(
+    "--exit-code", is_flag=True, help="Exit 1 when there are differences, 0 when none."
+)
+@common_options
+@click.pass_obj
+def diff_command(
+    env: Environment,
+    name: str | None,
+    from_token: str | None,
+    to_token: str | None,
+    exit_code: bool,
+    config: Path | None,
+    no_input: bool,
+    no_color: bool,
+) -> None:
+    """Show how the body and config of two versions differ."""
+    _, state = open_prompt(env, config, name, no_input)
+    graph = build_graph(state.versions.values())
+    old_id, new_id = resolve_diff_pair(
+        graph, state.tags, state.active, from_token, to_token
+    )
+    old, new = state.versions[old_id], state.versions[new_id]
+    click.echo(render_diff(old, new, color=use_color(env, no_color)))
+    if exit_code and versions_differ(old, new):
+        click.get_current_context().exit(1)
