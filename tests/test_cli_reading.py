@@ -361,3 +361,38 @@ def test_diff_takes_from_and_to_as_ids_prefixes_or_tags(tmp_path: Path) -> None:
 
     assert result.stdout.startswith(f"from: {SECOND}")
     assert "-2\n+two\n" in result.stdout
+
+
+def test_diff_says_no_differences_for_equal_versions(tmp_path: Path) -> None:
+    """The headers stay and the statement follows."""
+    project = diffable(tmp_path)
+
+    result = run_cli(project, "diff", "--name", "bot", "--from", FIRST, "--to", FIRST)
+
+    assert result.stdout.endswith("\nNo differences.\n")
+
+
+def test_diff_exit_code_is_1_for_differences_and_0_for_none(tmp_path: Path) -> None:
+    """Like git diff --exit-code, and without the flag the status is always 0."""
+    project = diffable(tmp_path)
+
+    different = run_cli(project, "diff", "--name", "bot", "--exit-code")
+    same = run_cli(
+        project, "diff", "--name", "bot", "--from", FIRST, "--to", FIRST, "--exit-code"
+    )
+    plain = run_cli(project, "diff", "--name", "bot")
+
+    assert (different.exit_code, same.exit_code, plain.exit_code) == (1, 0, 0)
+
+
+def test_diff_of_the_root_asks_for_from(tmp_path: Path) -> None:
+    """E_NO_PARENT, with the flag to pass."""
+    project = setup_bot(
+        tmp_path, [make_version(FIRST, None, sealed=True)], active=FIRST
+    )
+
+    result = run_cli(project, "diff", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_PARENT]" in result.stderr
+    assert "hint: pass --from VERSION" in result.stderr
