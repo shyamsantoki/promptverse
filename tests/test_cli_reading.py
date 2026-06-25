@@ -308,3 +308,56 @@ def test_log_local_shows_the_sealed_time_in_the_local_zone(tmp_path: Path) -> No
     result = CliRunner().invoke(main, ["log", "--name", "bot", "--local"], obj=env)
 
     assert "sealed 2025-12-04 18:30 +02:00" in result.stdout
+
+
+def diffable(tmp_path: Path) -> Path:
+    """Create a prompt whose active version differs from its parent."""
+    versions = [
+        make_version(
+            FIRST, None, body="One\ntwo\n", config={"temperature": 0.2}, sealed=True
+        ),
+        make_version(
+            SECOND,
+            FIRST,
+            body="One\n2\n",
+            config={"temperature": 0.4, "seed": 1},
+            sealed=True,
+        ),
+    ]
+    return setup_bot(tmp_path, versions, active=SECOND)
+
+
+def test_diff_defaults_to_the_active_version_against_its_parent(tmp_path: Path) -> None:
+    """Headers, the body diff and the config block."""
+    result = run_cli(diffable(tmp_path), "diff", "--name", "bot")
+
+    assert (result.exit_code, result.stderr) == (0, "")
+    assert result.stdout == "\n".join(
+        [
+            f"from: {FIRST} [initial] a change",
+            f"to: {SECOND} [fix] a change",
+            "",
+            f"--- a/{FIRST}",
+            f"+++ b/{SECOND}",
+            "@@ -1,2 +1,2 @@",
+            " One",
+            "-two",
+            "+2",
+            "",
+            "+ seed: 1",
+            "~ temperature: 0.2 -> 0.4",
+            "",
+        ]
+    )
+
+
+def test_diff_takes_from_and_to_as_ids_prefixes_or_tags(tmp_path: Path) -> None:
+    """Plain targets work on both sides, so the direction can be reversed."""
+    project = diffable(tmp_path)
+
+    result = run_cli(
+        project, "diff", "--name", "bot", "--from", "20251201", "--to", FIRST
+    )
+
+    assert result.stdout.startswith(f"from: {SECOND}")
+    assert "-2\n+two\n" in result.stdout
