@@ -396,3 +396,37 @@ def test_diff_of_the_root_asks_for_from(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "error[E_NO_PARENT]" in result.stderr
     assert "hint: pass --from VERSION" in result.stderr
+
+
+def test_diff_with_nothing_active_asks_for_to(tmp_path: Path) -> None:
+    """E_NO_ACTIVE, with the flag to pass."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, sealed=True)])
+
+    result = run_cli(project, "diff", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_ACTIVE]" in result.stderr
+    assert "hint: pass --to VERSION" in result.stderr
+
+
+def test_diff_uses_color_only_on_a_terminal_and_not_with_no_color(
+    tmp_path: Path,
+) -> None:
+    """Escape codes appear on a terminal, and --no-color or NO_COLOR removes them."""
+    project = diffable(tmp_path)
+    terminal = make_environment(project, color_terminal=True)
+    piped = make_environment(project)
+    with_variable = make_environment(project, {"NO_COLOR": "1"}, color_terminal=True)
+
+    runner = CliRunner()
+    colored = runner.invoke(main, ["diff", "--name", "bot"], obj=terminal, color=True)
+    uncolored = runner.invoke(
+        main, ["diff", "--name", "bot", "--no-color"], obj=terminal, color=True
+    )
+    from_pipe = runner.invoke(main, ["diff", "--name", "bot"], obj=piped, color=True)
+    from_variable = runner.invoke(
+        main, ["diff", "--name", "bot"], obj=with_variable, color=True
+    )
+
+    assert "\x1b[32m+2\x1b[0m" in colored.stdout
+    assert all("\x1b" not in r.stdout for r in (uncolored, from_pipe, from_variable))
