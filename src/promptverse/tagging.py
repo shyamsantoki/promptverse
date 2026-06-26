@@ -4,9 +4,10 @@ from collections.abc import Mapping
 
 from promptverse.activation import Activation
 from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.graph import build_graph
 from promptverse.plan import DeleteFile, Plan, WriteFile
 from promptverse.pointers import render_tags
-from promptverse.resolve import validate_tag_name
+from promptverse.resolve import resolve_target, validate_tag_name
 from promptverse.store import TAGS_FILE, PromptState
 
 
@@ -78,3 +79,35 @@ def plan_tag_rm(state: PromptState, tag: str) -> Activation:
     remaining = {name: target for name, target in state.tags.items() if name != tag}
     summary = f"removed tag {tag} (was {state.tags[tag]})"
     return Activation(_write_tags(state, remaining), summary, True)
+
+
+def select_tag_target(state: PromptState, token: str | None) -> str:
+    """Pick the version a tag should point at.
+
+    Args:
+        state: The prompt as read from disk.
+        token: The ``--version`` value, or None to use the active version.
+
+    Returns:
+        The version ID.
+
+    Raises:
+        PromptverseError: With ``E_NO_ACTIVE`` when nothing is active and no version
+            was given, ``E_ACTIVE_MISSING`` when VERSION names no version, or the
+            resolution errors for a token that matches nothing.
+    """
+    if token is not None:
+        return resolve_target(build_graph(state.versions.values()), state.tags, token)
+    if state.active is None:
+        raise PromptverseError(
+            ErrorCode.NO_ACTIVE,
+            "nothing is active, so there is no version to tag by default",
+            ["pass --version TARGET"],
+        )
+    if state.active not in state.versions:
+        raise PromptverseError(
+            ErrorCode.ACTIVE_MISSING,
+            f"VERSION names {state.active}, which does not exist",
+            ["run: prompt validate"],
+        )
+    return state.active
