@@ -1,0 +1,70 @@
+"""Tests for planning changes to the TAGS file."""
+
+from builders import FIRST, SECOND, make_state, make_version
+
+from promptverse.model import Version
+from promptverse.plan import Operation, WriteFile
+from promptverse.tagging import plan_tag_set
+
+
+def versions() -> list[Version]:
+    """Build a sealed root and a sealed child."""
+    return [
+        make_version(FIRST, None, sealed=True),
+        make_version(SECOND, FIRST, sealed=True),
+    ]
+
+
+def tags_file(plan_operations: tuple[Operation, ...]) -> WriteFile:
+    """Return the single write of a tag plan."""
+    (operation,) = plan_operations
+    assert isinstance(operation, WriteFile)
+    return operation
+
+
+def test_setting_a_new_tag_writes_the_file_and_says_tagged() -> None:
+    """The file is created, with the tag on one line."""
+    state = make_state(*versions())
+
+    result = plan_tag_set(state, "prod", SECOND)
+
+    assert (result.summary, result.changed) == (f"tagged prod: {SECOND}", True)
+    write = tags_file(result.plan.operations)
+    assert (write.path.name, write.content, write.is_new) == (
+        "TAGS",
+        f"prod {SECOND}\n",
+        True,
+    )
+
+
+def test_setting_an_existing_tag_elsewhere_moves_it() -> None:
+    """The message shows where it was and where it is now."""
+    state = make_state(*versions(), tags={"prod": FIRST})
+
+    result = plan_tag_set(state, "prod", SECOND)
+
+    assert result.summary == f"moved prod: {FIRST} -> {SECOND}"
+    write = tags_file(result.plan.operations)
+    assert (write.content, write.is_new) == (f"prod {SECOND}\n", False)
+
+
+def test_setting_a_tag_it_already_has_changes_nothing() -> None:
+    """No plan, no write."""
+    state = make_state(*versions(), tags={"prod": SECOND})
+
+    result = plan_tag_set(state, "prod", SECOND)
+
+    assert (result.summary, result.changed, result.plan.operations) == (
+        f"prod already points at {SECOND}",
+        False,
+        (),
+    )
+
+
+def test_the_file_is_written_sorted_by_tag() -> None:
+    """Other tags are kept, and the order is by tag name."""
+    state = make_state(*versions(), tags={"zeta": FIRST, "beta": FIRST})
+
+    content = tags_file(plan_tag_set(state, "alpha", SECOND).plan.operations).content
+
+    assert content == f"alpha {SECOND}\nbeta {FIRST}\nzeta {FIRST}\n"
