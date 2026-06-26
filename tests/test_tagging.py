@@ -5,8 +5,8 @@ from builders import FIRST, SECOND, make_state, make_version
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.model import Version
-from promptverse.plan import Operation, WriteFile
-from promptverse.tagging import plan_tag_set
+from promptverse.plan import DeleteFile, Operation, WriteFile
+from promptverse.tagging import plan_tag_rm, plan_tag_set
 
 
 def versions() -> list[Version]:
@@ -86,3 +86,43 @@ def test_a_draft_can_be_tagged() -> None:
     state = make_state(make_version(FIRST, None, body="Draft\n"))
 
     assert plan_tag_set(state, "wip", FIRST).changed is True
+
+
+def test_removing_a_tag_rewrites_the_file_without_it() -> None:
+    """The others stay."""
+    state = make_state(*versions(), tags={"prod": SECOND, "qa": FIRST})
+
+    result = plan_tag_rm(state, "prod")
+
+    assert result.summary == f"removed tag prod (was {SECOND})"
+    assert tags_file(result.plan.operations).content == f"qa {FIRST}\n"
+
+
+def test_removing_the_last_tag_deletes_the_file() -> None:
+    """An empty TAGS file is never left behind."""
+    state = make_state(*versions(), tags={"prod": SECOND})
+
+    (operation,) = plan_tag_rm(state, "prod").plan.operations
+
+    assert isinstance(operation, DeleteFile)
+    assert operation.path.name == "TAGS"
+
+
+def test_removing_a_tag_that_does_not_exist_lists_the_ones_that_do() -> None:
+    """E_TAG_NOT_FOUND."""
+    state = make_state(*versions(), tags={"qa": FIRST, "prod": SECOND})
+
+    with pytest.raises(PromptverseError) as caught:
+        plan_tag_rm(state, "nope")
+
+    assert caught.value.code is ErrorCode.TAG_NOT_FOUND
+    assert caught.value.message == "no tag named 'nope'"
+    assert caught.value.hints == ("tags: prod, qa",)
+
+
+def test_removing_from_a_prompt_with_no_tags_says_there_are_none() -> None:
+    """The hint is still helpful."""
+    with pytest.raises(PromptverseError) as caught:
+        plan_tag_rm(make_state(*versions()), "prod")
+
+    assert caught.value.hints == ("tags: none",)
