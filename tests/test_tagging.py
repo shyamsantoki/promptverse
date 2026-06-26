@@ -1,7 +1,9 @@
 """Tests for planning changes to the TAGS file."""
 
+import pytest
 from builders import FIRST, SECOND, make_state, make_version
 
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.model import Version
 from promptverse.plan import Operation, WriteFile
 from promptverse.tagging import plan_tag_set
@@ -68,3 +70,19 @@ def test_the_file_is_written_sorted_by_tag() -> None:
     content = tags_file(plan_tag_set(state, "alpha", SECOND).plan.operations).content
 
     assert content == f"alpha {SECOND}\nbeta {FIRST}\nzeta {FIRST}\n"
+
+
+@pytest.mark.parametrize("name", ["head", "base", "Prod", "1x", "", "a b"])
+def test_setting_an_invalid_or_reserved_tag_is_refused(name: str) -> None:
+    """E_TAGS_FORMAT."""
+    with pytest.raises(PromptverseError) as caught:
+        plan_tag_set(make_state(*versions()), name, SECOND)
+
+    assert caught.value.code is ErrorCode.TAGS_FORMAT
+
+
+def test_a_draft_can_be_tagged() -> None:
+    """Validate warns about it later, setting does not refuse."""
+    state = make_state(make_version(FIRST, None, body="Draft\n"))
+
+    assert plan_tag_set(state, "wip", FIRST).changed is True
