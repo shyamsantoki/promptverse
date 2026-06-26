@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from promptverse.activation import Activation
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import DeleteFile, Plan, WriteFile
 from promptverse.pointers import render_tags
 from promptverse.resolve import validate_tag_name
@@ -52,3 +53,28 @@ def plan_tag_set(state: PromptState, tag: str, target: str) -> Activation:
         else f"moved {tag}: {previous} -> {target}"
     )
     return Activation(_write_tags(state, {**state.tags, tag: target}), summary, True)
+
+
+def plan_tag_rm(state: PromptState, tag: str) -> Activation:
+    """Plan removing a tag.
+
+    Args:
+        state: The prompt as read from disk. It must have loaded cleanly.
+        tag: The tag name.
+
+    Returns:
+        The plan and the line to print. Removing the last tag deletes the file.
+
+    Raises:
+        PromptverseError: With ``E_TAG_NOT_FOUND`` if there is no such tag.
+    """
+    if tag not in state.tags:
+        known = ", ".join(sorted(state.tags)) or "none"
+        raise PromptverseError(
+            ErrorCode.TAG_NOT_FOUND,
+            f"no tag named '{tag}'",
+            [f"tags: {known}"],
+        )
+    remaining = {name: target for name, target in state.tags.items() if name != tag}
+    summary = f"removed tag {tag} (was {state.tags[tag]})"
+    return Activation(_write_tags(state, remaining), summary, True)
