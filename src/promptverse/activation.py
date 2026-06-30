@@ -24,8 +24,6 @@ from promptverse.promptdoc import PromptInput, parse_prompt_info
 from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, PromptState
 from promptverse.template import TEMPLATE_BODY
 
-Activation = Change
-
 
 class Command(StrEnum):
     """The two commands that move the VERSION pointer."""
