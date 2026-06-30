@@ -15,6 +15,7 @@ from promptverse.cli.reading import (
     log_command,
 )
 from promptverse.cli.seal import seal_command
+from promptverse.cli.tag import tag_group
 from promptverse.cli.update import update_command
 
 
@@ -38,3 +39,4 @@ main.add_command(current_command)
 main.add_command(heads_command)
 main.add_command(log_command)
 main.add_command(diff_command)
+main.add_command(tag_group)
