@@ -129,6 +129,24 @@ class Plan:
     notes: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Change:
+    """A planned change together with what to tell the user about it.
+
+    Attributes:
+        plan: The files to write. Empty when there is nothing to do.
+        summary: The line to print, such as ``upgrade: none -> <id> (sealed)`` or
+            ``already active``.
+        changed: Whether anything will be written.
+        warnings: Notes to print to stderr that do not stop the change.
+    """
+
+    plan: Plan
+    summary: str
+    changed: bool
+    warnings: tuple[str, ...] = ()
+
+
 NO_CHANGES = "No changes."
 
 
