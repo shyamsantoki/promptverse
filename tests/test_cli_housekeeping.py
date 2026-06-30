@@ -11,6 +11,7 @@ from builders import (
     write_prompt,
 )
 
+from promptverse.changelog import render_line
 from promptverse.model import Version
 from promptverse.store import read_prompt
 from promptverse.validate import validate_prompt
@@ -108,3 +109,44 @@ def test_rename_asks_for_the_new_name_on_a_terminal(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert (project / "prompts" / "helper").is_dir()
+
+
+def test_rename_dry_run_prints_the_plan_and_moves_nothing(tmp_path: Path) -> None:
+    """The plan shows the two paths."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "rename", "--name", "bot", "--to", "helper", "--dry-run")
+
+    assert result.stdout == (
+        "renamed bot -> helper\n"
+        "Planned changes:\n"
+        "  rename prompts/bot -> prompts/helper\n"
+    )
+    assert (project / "prompts" / "bot").is_dir()
+
+
+def test_sync_rewrites_a_stale_changelog(tmp_path: Path) -> None:
+    """Acceptance for sync: the region is rebuilt from the version files."""
+    project = setup_bot(tmp_path, two_versions(), active=SECOND)
+    path = project / "prompts" / "bot" / "PROMPT.md"
+    path.write_text(
+        path.read_text().replace(render_line(two_versions()[1]), "stale line")
+    )
+
+    result = run_cli(project, "sync", "--name", "bot")
+
+    assert (result.exit_code, result.stdout) == (0, "changelog updated\n")
+    assert render_line(two_versions()[1]) in path.read_text()
+    assert "stale line" not in path.read_text()
+
+
+def test_sync_on_a_current_changelog_says_so_and_writes_nothing(tmp_path: Path) -> None:
+    """Running it twice is the same as running it once."""
+    project = setup_bot(tmp_path, two_versions(), active=SECOND)
+    path = project / "prompts" / "bot" / "PROMPT.md"
+    before = path.read_bytes()
+
+    result = run_cli(project, "sync", "--name", "bot")
+
+    assert (result.exit_code, result.stdout) == (0, "changelog up to date\n")
+    assert path.read_bytes() == before
