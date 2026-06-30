@@ -8,6 +8,7 @@ from builders import (
     make_version,
     run_cli,
     setup_bot,
+    write_prompt,
 )
 
 from promptverse.model import Version
@@ -49,3 +50,61 @@ def test_rename_leaves_the_contents_untouched(tmp_path: Path) -> None:
 
     assert after == before
     assert validate_prompt(read_prompt(project / "prompts", "helper")) == []
+
+
+def test_rename_refuses_a_name_that_is_taken(tmp_path: Path) -> None:
+    """E_PROMPT_EXISTS, and nothing moves."""
+    project = setup_bot(tmp_path, two_versions())
+    write_prompt(project / "prompts", "other", two_versions())
+
+    result = run_cli(project, "rename", "--name", "bot", "--to", "other")
+
+    assert result.exit_code == 1
+    assert (
+        "error[E_PROMPT_EXISTS]: a prompt named 'other' already exists" in result.stderr
+    )
+    assert (project / "prompts" / "bot").is_dir()
+
+
+def test_rename_refuses_an_invalid_new_name(tmp_path: Path) -> None:
+    """E_BAD_NAME, and a path-like name never reaches the disk."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "rename", "--name", "bot", "--to", "../escape")
+
+    assert result.exit_code == 1
+    assert "error[E_BAD_NAME]" in result.stderr
+    assert not (tmp_path / "escape").exists()
+
+
+def test_rename_reports_a_prompt_that_does_not_exist(tmp_path: Path) -> None:
+    """E_PROMPT_NOT_FOUND lists the existing prompts."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "rename", "--name", "nope", "--to", "x")
+
+    assert result.exit_code == 1
+    assert "error[E_PROMPT_NOT_FOUND]: no prompt named 'nope'" in result.stderr
+    assert "hint: existing prompts: bot" in result.stderr
+
+
+def test_rename_needs_the_to_option_when_it_cannot_ask(tmp_path: Path) -> None:
+    """E_MISSING_OPTION names the flag."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "rename", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_MISSING_OPTION]: missing required option --to" in result.stderr
+
+
+def test_rename_asks_for_the_new_name_on_a_terminal(tmp_path: Path) -> None:
+    """The answer is used."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(
+        project, "rename", "--name", "bot", interactive=True, answers="helper\n"
+    )
+
+    assert result.exit_code == 0
+    assert (project / "prompts" / "helper").is_dir()
