@@ -1,5 +1,6 @@
 """Tests for the tag commands."""
 
+import json
 from pathlib import Path
 
 from builders import FIRST, SECOND, bot_file, make_version, run_cli, setup_bot
@@ -111,3 +112,63 @@ def test_tag_set_quiet_prints_nothing(tmp_path: Path) -> None:
 
     assert (result.exit_code, result.stdout) == (0, "")
     assert tags_path(project).exists()
+
+
+def test_tag_rm_removes_a_tag_and_keeps_the_others(tmp_path: Path) -> None:
+    """The file is rewritten without it."""
+    project = chain(tmp_path, tags={"prod": SECOND, "qa": FIRST})
+
+    result = run_cli(project, "tag", "rm", "prod", "--name", "bot")
+
+    assert result.stdout == f"removed tag prod (was {SECOND})\n"
+    assert bot_file(project, "TAGS") == f"qa {FIRST}\n"
+
+
+def test_tag_rm_of_the_last_tag_deletes_the_file(tmp_path: Path) -> None:
+    """No empty TAGS file is left."""
+    project = chain(tmp_path, tags={"prod": SECOND})
+
+    run_cli(project, "tag", "rm", "prod", "--name", "bot")
+
+    assert not tags_path(project).exists()
+
+
+def test_tag_rm_of_an_unknown_tag_is_an_error(tmp_path: Path) -> None:
+    """E_TAG_NOT_FOUND lists the tags there are."""
+    project = chain(tmp_path, tags={"prod": SECOND})
+
+    result = run_cli(project, "tag", "rm", "nope", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_TAG_NOT_FOUND]: no tag named 'nope'" in result.stderr
+    assert "hint: tags: prod" in result.stderr
+
+
+def test_tag_list_shows_each_tag_with_its_version(tmp_path: Path) -> None:
+    """Sorted by tag, with type and message."""
+    project = chain(tmp_path, tags={"qa": FIRST, "prod": SECOND})
+
+    result = run_cli(project, "tag", "list", "--name", "bot")
+
+    assert result.stdout == (
+        f"prod  {SECOND}  [fix] a change\nqa    {FIRST}  [initial] a change\n"
+    )
+
+
+def test_tag_list_json_is_an_array_of_tag_and_version(tmp_path: Path) -> None:
+    """The shape from the spec."""
+    project = chain(tmp_path, tags={"qa": FIRST, "prod": SECOND})
+
+    result = run_cli(project, "tag", "list", "--name", "bot", "--json")
+
+    assert json.loads(result.stdout) == [
+        {"tag": "prod", "version": SECOND},
+        {"tag": "qa", "version": FIRST},
+    ]
+
+
+def test_tag_list_says_so_when_there_are_no_tags(tmp_path: Path) -> None:
+    """Exit 0 with a plain line."""
+    result = run_cli(chain(tmp_path), "tag", "list", "--name", "bot")
+
+    assert (result.exit_code, result.stdout) == (0, "No tags.\n")
