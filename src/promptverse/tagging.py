@@ -2,10 +2,9 @@
 
 from collections.abc import Mapping
 
-from promptverse.activation import Activation
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import build_graph
-from promptverse.plan import DeleteFile, Plan, WriteFile
+from promptverse.plan import Change, DeleteFile, Plan, WriteFile
 from promptverse.pointers import render_tags
 from promptverse.resolve import resolve_target, validate_tag_name
 from promptverse.store import TAGS_FILE, PromptState
@@ -27,7 +26,7 @@ def _write_tags(state: PromptState, tags: Mapping[str, str]) -> Plan:
     return Plan(operations=(WriteFile(path, render_tags(tags), is_new=not state.tags),))
 
 
-def plan_tag_set(state: PromptState, tag: str, target: str) -> Activation:
+def plan_tag_set(state: PromptState, tag: str, target: str) -> Change:
     """Plan pointing a tag at a version, creating or moving it.
 
     A draft may be tagged, and ``validate`` warns about it.
@@ -47,16 +46,16 @@ def plan_tag_set(state: PromptState, tag: str, target: str) -> Activation:
     validate_tag_name(tag)
     previous = state.tags.get(tag)
     if previous == target:
-        return Activation(Plan(), f"{tag} already points at {target}", False)
+        return Change(Plan(), f"{tag} already points at {target}", False)
     summary = (
         f"tagged {tag}: {target}"
         if previous is None
         else f"moved {tag}: {previous} -> {target}"
     )
-    return Activation(_write_tags(state, {**state.tags, tag: target}), summary, True)
+    return Change(_write_tags(state, {**state.tags, tag: target}), summary, True)
 
 
-def plan_tag_rm(state: PromptState, tag: str) -> Activation:
+def plan_tag_rm(state: PromptState, tag: str) -> Change:
     """Plan removing a tag.
 
     Args:
@@ -78,7 +77,7 @@ def plan_tag_rm(state: PromptState, tag: str) -> Activation:
         )
     remaining = {name: target for name, target in state.tags.items() if name != tag}
     summary = f"removed tag {tag} (was {state.tags[tag]})"
-    return Activation(_write_tags(state, remaining), summary, True)
+    return Change(_write_tags(state, remaining), summary, True)
 
 
 def select_tag_target(state: PromptState, token: str | None) -> str:

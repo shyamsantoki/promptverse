@@ -8,7 +8,6 @@ import pytest
 from builders import FIRST, SECOND, make_state, make_version
 
 from promptverse.activation import (
-    Activation,
     Command,
     Move,
     input_warnings,
@@ -22,7 +21,7 @@ from promptverse.graph import build_graph
 from promptverse.hashing import compute_hash
 from promptverse.model import version_from_document
 from promptverse.moves import resolve_move
-from promptverse.plan import Operation, WriteFile
+from promptverse.plan import Change, Operation, WriteFile
 from promptverse.promptdoc import PromptInfo, PromptInput
 from promptverse.store import PromptState, read_prompt
 from promptverse.template import TEMPLATE_BODY
@@ -45,7 +44,7 @@ def activate(
     command: Command = Command.UPGRADE,
     *,
     force: bool = False,
-) -> Activation:
+) -> Change:
     """Plan the activation of a version by ID."""
     return plan_activation(state, Move(target), command, NOW, force=force)
 
