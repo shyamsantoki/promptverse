@@ -7,6 +7,7 @@ import pytest
 
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import (
+    Change,
     DeleteDir,
     DeleteFile,
     MakeDir,
@@ -165,3 +166,15 @@ def test_check_inside_names_the_first_bad_path() -> None:
         check_inside(plan, ROOT)
 
     assert caught.value.message.startswith(f"{BASE / 'bad.md'} is not inside")
+
+
+def test_a_change_defaults_to_no_warnings() -> None:
+    """Only the plan, the summary and the flag are required."""
+    change = Change(Plan(), "already active", False)
+
+    assert (change.plan, change.summary, change.changed, change.warnings) == (
+        Plan(),
+        "already active",
+        False,
+        (),
+    )
