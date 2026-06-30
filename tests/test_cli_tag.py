@@ -172,3 +172,24 @@ def test_tag_list_says_so_when_there_are_no_tags(tmp_path: Path) -> None:
     result = run_cli(chain(tmp_path), "tag", "list", "--name", "bot")
 
     assert (result.exit_code, result.stdout) == (0, "No tags.\n")
+
+
+def test_a_tag_works_as_a_target_in_other_commands(tmp_path: Path) -> None:
+    """Acceptance criterion 15: a tag resolves wherever a version is expected."""
+    project = chain(tmp_path, tags={"stable": FIRST})
+
+    result = run_cli(project, "downgrade", "stable", "--name", "bot")
+
+    assert result.stdout == f"downgrade: {SECOND} -> {FIRST}\n"
+
+
+def test_a_malformed_tags_file_stops_a_tag_change(tmp_path: Path) -> None:
+    """The prompt must load cleanly before it is changed."""
+    project = chain(tmp_path)
+    tags_path(project).write_text("not a valid line\n")
+
+    result = run_cli(project, "tag", "set", "prod", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_TAGS_FORMAT]" in result.stderr
+    assert tags_path(project).read_text() == "not a valid line\n"
