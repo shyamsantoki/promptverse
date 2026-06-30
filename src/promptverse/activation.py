@@ -18,11 +18,13 @@ from promptverse.hashing import compute_hash, normalize_newlines
 from promptverse.ids import format_id
 from promptverse.model import Version, version_to_document
 from promptverse.placeholders import find_placeholders
-from promptverse.plan import Plan, WriteFile
+from promptverse.plan import Change, Plan, WriteFile
 from promptverse.pointers import render_active
 from promptverse.promptdoc import PromptInput, parse_prompt_info
 from promptverse.store import ACTIVE_FILE, PROMPT_FILE, VERSION_SUFFIX, PromptState
 from promptverse.template import TEMPLATE_BODY
+
+Activation = Change
 
 
 class Command(StrEnum):
@@ -195,24 +197,6 @@ def check_draft(version: Version, parent: Version | None, force: bool) -> None:
         )
 
 
-@dataclass(frozen=True)
-class Activation:
-    """What an upgrade or a downgrade is going to do.
-
-    Attributes:
-        plan: The files to write. Empty when there is nothing to do.
-        summary: The line to print, such as ``upgrade: none -> <id> (sealed)``, or
-            ``already active``.
-        changed: Whether anything will be written.
-        warnings: Notes to print to stderr that do not stop the move.
-    """
-
-    plan: Plan
-    summary: str
-    changed: bool
-    warnings: tuple[str, ...] = ()
-
-
 def input_warnings(inputs: Sequence[PromptInput], body: str) -> tuple[str, ...]:
     """List placeholders in a body that are not declared as inputs.
 
@@ -263,7 +247,7 @@ def _input_warnings(state: PromptState, version: Version) -> tuple[str, ...]:
 
 def plan_activation(
     state: PromptState, move: Move, command: Command, now: datetime, *, force: bool
-) -> Activation:
+) -> Change:
     """Plan the activation of a version: check it, seal it if needed, move VERSION.
 
     Args:
@@ -282,7 +266,7 @@ def plan_activation(
     """
     active = state.active
     if move.target == active:
-        return Activation(Plan(), move.note or "already active", False)
+        return Change(Plan(), move.note or "already active", False)
     graph = build_graph(state.versions.values())
     target = state.versions[move.target]
     check_direction(graph, active, target.id, command)
@@ -301,7 +285,7 @@ def plan_activation(
         WriteFile(state.path / ACTIVE_FILE, render_active(target.id), is_new=False)
     )
     arrow = f"{active or 'none'} -> {target.id}"
-    return Activation(
+    return Change(
         plan=Plan(operations=tuple(operations)),
         summary=f"{command}: {arrow}{' (sealed)' if sealed_now else ''}",
         changed=True,
@@ -311,7 +295,7 @@ def plan_activation(
 
 def plan_seal(
     state: PromptState, target_id: str, now: datetime, *, force: bool
-) -> Activation:
+) -> Change:
     """Plan sealing one version without activating it.
 
     A draft runs the draft checks and is sealed. A sealed version whose hash still
@@ -337,7 +321,7 @@ def plan_seal(
     target = state.versions[target_id]
     if target.sha256 is not None:
         if compute_hash(target.body, target.config) == target.sha256:
-            return Activation(Plan(), f"seal: {target.id} is already sealed", False)
+            return Change(Plan(), f"seal: {target.id} is already sealed", False)
         if not force:
             verify_seal(target)
         outcome = "re-sealed"
@@ -358,4 +342,4 @@ def plan_seal(
             WriteFile(path, render_document(version_to_document(sealed)), is_new=False),
         )
     )
-    return Activation(plan, f"seal: {sealed.id} ({outcome})", True, warnings)
+    return Change(plan, f"seal: {sealed.id} ({outcome})", True, warnings)
