@@ -6,7 +6,7 @@ from builders import FIRST, SECOND, make_state, make_version
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.model import Version
 from promptverse.plan import DeleteFile, Operation, WriteFile
-from promptverse.tagging import plan_tag_rm, plan_tag_set
+from promptverse.tagging import plan_tag_rm, plan_tag_set, select_tag_target
 
 
 def versions() -> list[Version]:
@@ -126,3 +126,34 @@ def test_removing_from_a_prompt_with_no_tags_says_there_are_none() -> None:
         plan_tag_rm(make_state(*versions()), "prod")
 
     assert caught.value.hints == ("tags: none",)
+
+
+def test_the_tag_target_defaults_to_the_active_version() -> None:
+    """No --version means tag what is live."""
+    assert select_tag_target(make_state(*versions(), active=SECOND), None) == SECOND
+
+
+def test_the_tag_target_can_be_an_id_a_prefix_or_another_tag() -> None:
+    """Plain targets, including tags, name the version."""
+    state = make_state(*versions(), active=SECOND, tags={"stable": FIRST})
+
+    assert [
+        select_tag_target(state, token) for token in (FIRST, "20251130", "stable")
+    ] == [FIRST] * 3
+
+
+def test_tagging_with_nothing_active_needs_a_version() -> None:
+    """E_NO_ACTIVE with the flag to pass."""
+    with pytest.raises(PromptverseError) as caught:
+        select_tag_target(make_state(*versions()), None)
+
+    assert caught.value.code is ErrorCode.NO_ACTIVE
+    assert caught.value.hints == ("pass --version TARGET",)
+
+
+def test_tagging_with_a_pointer_to_a_missing_version_is_refused() -> None:
+    """VERSION naming nothing is reported, not guessed around."""
+    with pytest.raises(PromptverseError) as caught:
+        select_tag_target(make_state(*versions(), active="20251209T000000Z"), None)
+
+    assert caught.value.code is ErrorCode.ACTIVE_MISSING
