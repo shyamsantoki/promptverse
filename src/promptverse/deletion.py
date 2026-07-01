@@ -4,20 +4,23 @@ from dataclasses import replace
 
 from promptverse.changelog import update_changelog
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode, format_warning
+from promptverse.frontmatter import render_document
 from promptverse.graph import (
     Graph,
     ancestors,
+    build_graph,
     children,
     descendants,
     describe_version,
 )
-from promptverse.model import Version
-from promptverse.plan import DeleteFile, Operation, WriteFile
+from promptverse.model import Version, version_to_document
+from promptverse.plan import Change, DeleteFile, Operation, Plan, WriteFile
 from promptverse.pointers import render_active, render_tags
 from promptverse.store import (
     ACTIVE_FILE,
     PROMPT_FILE,
     TAGS_FILE,
+    VERSION_SUFFIX,
     PromptState,
 )
 
@@ -193,3 +196,55 @@ def _changelog_change(
         )
     operations.append(WriteFile(state.path / PROMPT_FILE, updated, is_new=False))
     return ()
+
+
+def plan_delete(state: PromptState, target_id: str, *, cascade: bool) -> Change:
+    """Plan deleting a version, with everything that has to follow.
+
+    Without ``cascade`` the children of the deleted version are given its parent,
+    and the only child of a deleted root becomes the root. With ``cascade`` the whole
+    subtree goes and nothing is reparented. In the same plan, ``VERSION`` moves off a
+    deleted version, tags that pointed at deleted versions are removed, and the
+    changelog is regenerated.
+
+    Args:
+        state: The prompt as read from disk. It must have loaded cleanly.
+        target_id: The version to delete. It must exist.
+        cascade: Whether to delete the descendants as well.
+
+    Returns:
+        The plan, whose notes list every side effect, and a summary line.
+
+    Raises:
+        PromptverseError: With ``E_LAST_VERSION``, ``E_ROOT_CASCADE`` or
+            ``E_ROOT_HAS_BRANCHES`` when the deletion is not allowed.
+    """
+    graph = build_graph(state.versions.values())
+    check_deletable(graph, target_id, cascade)
+    gone = set(deleted_ids(graph, target_id, cascade))
+    survivors = {vid: v for vid, v in state.versions.items() if vid not in gone}
+    reparent_notes = (
+        [] if cascade else _reparent(survivors, graph, state.versions[target_id])
+    )
+    reparented = [
+        vid for vid in sorted(survivors) if survivors[vid] != state.versions[vid]
+    ]
+    operations: list[Operation] = [
+        DeleteFile(state.path / f"{vid}{VERSION_SUFFIX}") for vid in sorted(gone)
+    ]
+    operations += [
+        WriteFile(
+            state.path / f"{vid}{VERSION_SUFFIX}",
+            render_document(version_to_document(survivors[vid])),
+            is_new=False,
+        )
+        for vid in reparented
+    ]
+    notes = list(reparent_notes)
+    notes += _tag_changes(state, gone, operations)
+    notes += _active_change(state, graph, gone, operations)
+    warnings = _changelog_change(state, survivors, operations)
+    summary = (
+        f"deleted {target_id}" if len(gone) == 1 else f"deleted {len(gone)} versions"
+    )
+    return Change(Plan(tuple(operations), tuple(notes)), summary, True, warnings)
