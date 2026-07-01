@@ -11,7 +11,10 @@ from promptverse.graph import (
     describe_version,
 )
 from promptverse.model import Version
+from promptverse.plan import DeleteFile, Operation, WriteFile
+from promptverse.pointers import render_tags
 from promptverse.store import (
+    TAGS_FILE,
     PromptState,
 )
 
@@ -113,3 +116,27 @@ def _reparent(
         survivors[kid] = replace(survivors[kid], parent=target.parent)
         notes.append(f"parent of {kid}: {target.id} -> {target.parent or ROOT_TEXT}")
     return notes
+
+
+def _tag_changes(
+    state: PromptState, gone: set[str], operations: list[Operation]
+) -> list[str]:
+    """Plan removing the tags that point at deleted versions.
+
+    Args:
+        state: The prompt as read from disk.
+        gone: The IDs being deleted.
+        operations: The plan so far. The TAGS change is added to it.
+
+    Returns:
+        One note per removed tag, in tag order.
+    """
+    removed = sorted((tag, vid) for tag, vid in state.tags.items() if vid in gone)
+    if not removed:
+        return []
+    kept = {tag: vid for tag, vid in state.tags.items() if vid not in gone}
+    path = state.path / TAGS_FILE
+    operations.append(
+        WriteFile(path, render_tags(kept), is_new=False) if kept else DeleteFile(path)
+    )
+    return [f"remove tag {tag} (was {vid})" for tag, vid in removed]
