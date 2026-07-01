@@ -4,7 +4,7 @@ import pytest
 from builders import FIRST, SECOND, THIRD, make_state, make_version
 
 from promptverse.deletion import plan_delete
-from promptverse.errors import PromptverseError
+from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
 from promptverse.model import Version, version_from_document
 from promptverse.plan import DeleteFile, Operation, WriteFile
@@ -83,3 +83,44 @@ def test_every_child_of_a_deleted_version_is_reparented() -> None:
         f"parent of {THIRD}: {SECOND} -> {FIRST}",
         f"parent of {FOURTH}: {SECOND} -> {FIRST}",
     )
+
+
+def test_deleting_a_root_with_one_child_promotes_the_child() -> None:
+    """The child gets ROOT as its parent."""
+    change = plan_delete(state_of(line()), FIRST, cascade=False)
+
+    assert change.plan.notes[0] == f"parent of {SECOND}: {FIRST} -> ROOT"
+    promoted = written(change.plan.operations)[f"{SECOND}.md"]
+    assert "parent: ROOT\n" in promoted
+
+
+def test_deleting_a_root_with_several_children_lists_them() -> None:
+    """E_ROOT_HAS_BRANCHES, with each child described."""
+    versions = [*line()[:2], make_version(FOURTH, FIRST, body="Other\n", sealed=True)]
+
+    error = refusal(state_of(versions), FIRST)
+
+    assert error.code is ErrorCode.ROOT_HAS_BRANCHES
+    assert error.message == "the root has 2 children, so it would leave several roots"
+    assert error.hints == (f"{SECOND} [fix] a change", f"{FOURTH} [fix] a change")
+
+
+@pytest.mark.parametrize("target", [FIRST, SECOND])
+def test_deleting_the_only_version_is_refused_with_a_hint_about_destroy(
+    target: str,
+) -> None:
+    """E_LAST_VERSION, even with --cascade."""
+    state = state_of([make_version(FIRST, None, sealed=True)])
+
+    error = refusal(state, FIRST, cascade=True)
+
+    assert error.code is ErrorCode.LAST_VERSION
+    assert "prompt destroy" in error.hints[0]
+
+
+def test_cascade_on_the_root_is_refused_with_a_hint_about_destroy() -> None:
+    """E_ROOT_CASCADE, and it takes priority over the other root rules."""
+    error = refusal(state_of(line()), FIRST, cascade=True)
+
+    assert error.code is ErrorCode.ROOT_CASCADE
+    assert "prompt destroy" in error.hints[0]
