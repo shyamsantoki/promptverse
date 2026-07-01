@@ -1,11 +1,18 @@
 """Planning the deletion of one version, or of a version and everything below it."""
 
+from dataclasses import replace
+
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.graph import (
     Graph,
+    ancestors,
     children,
     descendants,
     describe_version,
+)
+from promptverse.model import Version
+from promptverse.store import (
+    PromptState,
 )
 
 ROOT_TEXT = "ROOT"
@@ -63,3 +70,46 @@ def deleted_ids(graph: Graph, target: str, cascade: bool) -> list[str]:
         The target alone, or the target and all its descendants, in ID order.
     """
     return sorted([target, *descendants(graph, target)] if cascade else [target])
+
+
+def surviving_active(
+    state: PromptState, graph: Graph, active: str, gone: set[str]
+) -> str | None:
+    """Find what VERSION should hold after a deletion.
+
+    Args:
+        state: The prompt as read from disk.
+        graph: The versions of the prompt before the deletion.
+        active: The active version, which is being deleted.
+        gone: The IDs being deleted.
+
+    Returns:
+        The nearest ancestor of the active version that survives and is sealed, or
+        None when there is none.
+    """
+    for candidate in ancestors(graph, active):
+        if candidate not in gone and state.versions[candidate].is_sealed:
+            return candidate
+    return None
+
+
+def _reparent(
+    survivors: dict[str, Version], graph: Graph, target: Version
+) -> list[str]:
+    """Point the children of a deleted version at its parent.
+
+    Seals stay valid, because the parent is not part of the hash.
+
+    Args:
+        survivors: The versions that remain. Updated in place.
+        graph: The versions before the deletion.
+        target: The version being deleted.
+
+    Returns:
+        The notes that describe each change, in child ID order.
+    """
+    notes = []
+    for kid in children(graph, target.id):
+        survivors[kid] = replace(survivors[kid], parent=target.parent)
+        notes.append(f"parent of {kid}: {target.id} -> {target.parent or ROOT_TEXT}")
+    return notes
