@@ -2,7 +2,8 @@
 
 from dataclasses import replace
 
-from promptverse.errors import ErrorCode, PromptverseError
+from promptverse.changelog import update_changelog
+from promptverse.errors import ErrorCode, PromptverseError, WarningCode, format_warning
 from promptverse.graph import (
     Graph,
     ancestors,
@@ -12,8 +13,10 @@ from promptverse.graph import (
 )
 from promptverse.model import Version
 from promptverse.plan import DeleteFile, Operation, WriteFile
-from promptverse.pointers import render_tags
+from promptverse.pointers import render_active, render_tags
 from promptverse.store import (
+    ACTIVE_FILE,
+    PROMPT_FILE,
     TAGS_FILE,
     PromptState,
 )
@@ -140,3 +143,53 @@ def _tag_changes(
         WriteFile(path, render_tags(kept), is_new=False) if kept else DeleteFile(path)
     )
     return [f"remove tag {tag} (was {vid})" for tag, vid in removed]
+
+
+def _active_change(
+    state: PromptState, graph: Graph, gone: set[str], operations: list[Operation]
+) -> list[str]:
+    """Plan moving VERSION off a deleted version.
+
+    Args:
+        state: The prompt as read from disk.
+        graph: The versions before the deletion.
+        gone: The IDs being deleted.
+        operations: The plan so far. The VERSION write is added to it.
+
+    Returns:
+        A note describing the move, or nothing when the active version stays.
+    """
+    if state.active is None or state.active not in gone:
+        return []
+    new_active = surviving_active(state, graph, state.active, gone)
+    operations.append(
+        WriteFile(state.path / ACTIVE_FILE, render_active(new_active), is_new=False)
+    )
+    return [f"VERSION: {state.active} -> {new_active or 'none'}"]
+
+
+def _changelog_change(
+    state: PromptState, survivors: dict[str, Version], operations: list[Operation]
+) -> tuple[str, ...]:
+    """Plan regenerating the changelog from the versions that remain.
+
+    Args:
+        state: The prompt as read from disk.
+        survivors: The versions that remain, with their new parents.
+        operations: The plan so far. The PROMPT.md write is added to it.
+
+    Returns:
+        A warning when the markers are missing, otherwise nothing.
+    """
+    if state.prompt_md is None:
+        return ()
+    updated = update_changelog(state.prompt_md, survivors.values(), PROMPT_FILE)
+    if updated is None:
+        return (
+            format_warning(
+                WarningCode.CHANGELOG_MARKERS,
+                "PROMPT.md has no changelog markers, so the changelog is stale",
+            ),
+        )
+    operations.append(WriteFile(state.path / PROMPT_FILE, updated, is_new=False))
+    return ()
