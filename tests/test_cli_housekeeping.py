@@ -5,6 +5,7 @@ from pathlib import Path
 from builders import (
     FIRST,
     SECOND,
+    make_project,
     make_version,
     run_cli,
     setup_bot,
@@ -150,3 +151,65 @@ def test_sync_on_a_current_changelog_says_so_and_writes_nothing(tmp_path: Path) 
 
     assert (result.exit_code, result.stdout) == (0, "changelog up to date\n")
     assert path.read_bytes() == before
+
+
+def test_sync_without_markers_warns_and_changes_nothing(tmp_path: Path) -> None:
+    """The markers are never inserted."""
+    project = setup_bot(tmp_path, two_versions())
+    path = project / "prompts" / "bot" / "PROMPT.md"
+    path.write_text("---\nname: bot\n---\n\nplain\n")
+
+    result = run_cli(project, "sync", "--name", "bot")
+
+    assert result.exit_code == 0
+    assert result.stdout == "no changelog to update\n"
+    assert result.stderr.startswith("warning[W_CHANGELOG_MARKERS]: ")
+    assert path.read_text() == "---\nname: bot\n---\n\nplain\n"
+
+
+def test_sync_refuses_a_prompt_with_a_broken_version_file(tmp_path: Path) -> None:
+    """Regenerating would drop its line, so the load error stops the command."""
+    project = setup_bot(tmp_path, two_versions())
+    (project / "prompts" / "bot" / "20251210T000000Z.md").write_text("no front matter")
+
+    result = run_cli(project, "sync", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_FRONTMATTER]" in result.stderr
+
+
+def test_sync_needs_a_prompt_md(tmp_path: Path) -> None:
+    """E_PROMPT_MD_MISSING."""
+    project = setup_bot(tmp_path, two_versions())
+    (project / "prompts" / "bot" / "PROMPT.md").unlink()
+
+    result = run_cli(project, "sync", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_PROMPT_MD_MISSING]" in result.stderr
+
+
+def test_sync_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None:
+    """Only PROMPT.md would change."""
+    project = setup_bot(tmp_path, two_versions(), active=SECOND)
+    path = project / "prompts" / "bot" / "PROMPT.md"
+    path.write_text(
+        path.read_text().replace(render_line(two_versions()[1]), "stale line")
+    )
+    before = path.read_text()
+
+    result = run_cli(project, "sync", "--name", "bot", "--dry-run")
+
+    assert (
+        result.stdout
+        == "changelog updated\nPlanned changes:\n  change prompts/bot/PROMPT.md\n"
+    )
+    assert path.read_text() == before
+
+
+def test_an_empty_project_has_nothing_to_rename(tmp_path: Path) -> None:
+    """E_NAME_REQUIRED hints that there are no prompts."""
+    result = run_cli(make_project(tmp_path), "rename", "--to", "x")
+
+    assert result.exit_code == 1
+    assert "error[E_NAME_REQUIRED]" in result.stderr
