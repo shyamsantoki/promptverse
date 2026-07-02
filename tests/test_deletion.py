@@ -3,6 +3,7 @@
 import pytest
 from builders import FIRST, SECOND, THIRD, make_state, make_version
 
+from promptverse.changelog import render_line
 from promptverse.deletion import plan_delete
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.frontmatter import parse_document
@@ -173,3 +174,36 @@ def test_cascade_through_the_active_version_uses_a_surviving_ancestor() -> None:
     change = plan_delete(state_of(versions, active=FOURTH), THIRD, cascade=True)
 
     assert written(change.plan.operations)["VERSION"] == f"{SECOND}\n"
+
+
+def test_version_is_left_alone_when_the_active_version_survives() -> None:
+    """Only the changelog, and no VERSION write."""
+    change = plan_delete(state_of(line(), active=THIRD), SECOND, cascade=False)
+
+    assert "VERSION" not in written(change.plan.operations)
+
+
+def test_tags_on_deleted_versions_are_removed_and_reported() -> None:
+    """The others are kept."""
+    state = state_of(line(), tags={"old": SECOND, "new": THIRD})
+
+    change = plan_delete(state, SECOND, cascade=False)
+
+    assert written(change.plan.operations)["TAGS"] == f"new {THIRD}\n"
+    assert f"remove tag old (was {SECOND})" in change.plan.notes
+
+
+def test_removing_the_last_tag_deletes_the_tags_file() -> None:
+    """No empty TAGS file is left."""
+    change = plan_delete(state_of(line(), tags={"old": SECOND}), SECOND, cascade=False)
+
+    assert "TAGS" in deleted_files(change.plan.operations)
+
+
+def test_the_changelog_drops_the_deleted_lines_and_shows_new_parents() -> None:
+    """Regenerated from what survives."""
+    change = plan_delete(state_of(line()), SECOND, cascade=False)
+
+    changelog = written(change.plan.operations)["PROMPT.md"]
+    assert render_line(line()[1]) not in changelog
+    assert f"{FIRST} -> {THIRD}" in changelog
