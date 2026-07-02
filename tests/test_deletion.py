@@ -124,3 +124,52 @@ def test_cascade_on_the_root_is_refused_with_a_hint_about_destroy() -> None:
 
     assert error.code is ErrorCode.ROOT_CASCADE
     assert "prompt destroy" in error.hints[0]
+
+
+def test_cascade_deletes_the_subtree_and_reparents_nothing() -> None:
+    """Descendants go, and no surviving version is rewritten."""
+    versions = [*line(), make_version(FOURTH, THIRD, body="Four\n", sealed=True)]
+
+    change = plan_delete(state_of(versions), SECOND, cascade=True)
+
+    assert deleted_files(change.plan.operations) == [
+        f"{SECOND}.md",
+        f"{THIRD}.md",
+        f"{FOURTH}.md",
+    ]
+    assert set(written(change.plan.operations)) == {"PROMPT.md"}
+    assert change.summary == "deleted 3 versions"
+    assert not any(note.startswith("parent of") for note in change.plan.notes)
+
+
+def test_deleting_the_active_version_moves_version_to_the_nearest_sealed_ancestor() -> (
+    None
+):
+    """A draft in between is skipped."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(SECOND, FIRST, body="Two\n"),
+        make_version(THIRD, SECOND, body="Three\n", sealed=True),
+    ]
+
+    change = plan_delete(state_of(versions, active=THIRD), THIRD, cascade=False)
+
+    assert written(change.plan.operations)["VERSION"] == f"{FIRST}\n"
+    assert f"VERSION: {THIRD} -> {FIRST}" in change.plan.notes
+
+
+def test_deleting_the_active_version_with_no_sealed_ancestor_empties_version() -> None:
+    """The pointer is cleared, not left dangling."""
+    change = plan_delete(state_of(line(), active=FIRST), FIRST, cascade=False)
+
+    assert written(change.plan.operations)["VERSION"] == ""
+    assert f"VERSION: {FIRST} -> none" in change.plan.notes
+
+
+def test_cascade_through_the_active_version_uses_a_surviving_ancestor() -> None:
+    """Deleted versions between the target and the active one are skipped."""
+    versions = [*line(), make_version(FOURTH, THIRD, body="Four\n", sealed=True)]
+
+    change = plan_delete(state_of(versions, active=FOURTH), THIRD, cascade=True)
+
+    assert written(change.plan.operations)["VERSION"] == f"{SECOND}\n"
