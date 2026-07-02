@@ -1,8 +1,11 @@
 """Tests for planning the deletion of a version."""
 
-import pytest
-from builders import FIRST, SECOND, THIRD, make_state, make_version
+from pathlib import Path
 
+import pytest
+from builders import FIRST, SECOND, THIRD, make_state, make_version, write_prompt
+
+from promptverse.apply import apply_plan
 from promptverse.changelog import render_line
 from promptverse.deletion import plan_delete
 from promptverse.errors import ErrorCode, PromptverseError
@@ -10,7 +13,8 @@ from promptverse.frontmatter import parse_document
 from promptverse.model import Version, version_from_document
 from promptverse.plan import DeleteFile, Operation, WriteFile
 from promptverse.promptdoc import PromptInfo, render_prompt_md
-from promptverse.store import PromptState
+from promptverse.store import PromptState, read_prompt
+from promptverse.validate import validate_prompt
 
 FOURTH = "20251203T090000Z"
 FIFTH = "20251204T090000Z"
@@ -207,3 +211,29 @@ def test_the_changelog_drops_the_deleted_lines_and_shows_new_parents() -> None:
     changelog = written(change.plan.operations)["PROMPT.md"]
     assert render_line(line()[1]) not in changelog
     assert f"{FIRST} -> {THIRD}" in changelog
+
+
+def test_missing_changelog_markers_only_warn() -> None:
+    """The deletion still goes ahead."""
+    state = make_state(*line(), prompt_md="---\nname: bot\n---\n\nplain\n")
+
+    change = plan_delete(state, THIRD, cascade=False)
+
+    assert "PROMPT.md" not in written(change.plan.operations)
+    assert change.warnings[0].startswith("warning[W_CHANGELOG_MARKERS]")
+
+
+def test_a_deletion_applied_to_disk_leaves_a_prompt_that_validates_clean(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 16: children seals still verify after reparenting."""
+    write_prompt(tmp_path, "bot", line(), active=THIRD, tags={"stable": SECOND})
+    state = read_prompt(tmp_path, "bot")
+
+    apply_plan(plan_delete(state, SECOND, cascade=False).plan, tmp_path)
+    after = read_prompt(tmp_path, "bot")
+
+    assert sorted(after.versions) == [FIRST, THIRD]
+    assert after.versions[THIRD].parent == FIRST
+    assert (after.active, dict(after.tags)) == (THIRD, {})
+    assert validate_prompt(after) == []
