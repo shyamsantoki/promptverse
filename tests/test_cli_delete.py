@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from builders import (
     FIRST,
     SECOND,
@@ -158,3 +159,54 @@ def test_delete_without_yes_and_without_a_terminal_shows_the_plan_and_stops(
     assert f"hint:   remove tag old (was {SECOND})" in result.stderr
     assert "hint: this cannot be undone, except through git" in result.stderr
     assert exists(project, SECOND)
+
+
+@pytest.mark.parametrize(
+    ("answer", "deleted"), [("y\n", True), ("n\n", False), ("\n", False)]
+)
+def test_delete_asks_on_a_terminal_and_only_a_yes_goes_ahead(
+    tmp_path: Path, answer: str, deleted: bool
+) -> None:
+    """The default answer is no."""
+    project = setup_bot(tmp_path, line())
+
+    result = run_cli(
+        project,
+        "delete",
+        "--name",
+        "bot",
+        "--version",
+        SECOND,
+        interactive=True,
+        answers=answer,
+    )
+
+    assert (result.exit_code == 0) is deleted
+    assert exists(project, SECOND) is not deleted
+    assert "this cannot be undone, except through git" in result.stderr
+
+
+def test_delete_dry_run_prints_the_plan_and_changes_nothing(tmp_path: Path) -> None:
+    """No confirmation is needed for a dry run."""
+    project = setup_bot(tmp_path, line(), active=THIRD)
+
+    result = run_cli(
+        project, "delete", "--name", "bot", "--version", SECOND, "--dry-run"
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith(f"deleted {SECOND}\nPlanned changes:\n")
+    assert f"  delete prompts/bot/{SECOND}.md\n" in result.stdout
+    assert exists(project, SECOND)
+
+
+def test_delete_quiet_prints_nothing(tmp_path: Path) -> None:
+    """-q hides the report but still deletes."""
+    project = setup_bot(tmp_path, line())
+
+    result = run_cli(
+        project, "delete", "--name", "bot", "--version", SECOND, "--yes", "-q"
+    )
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert not exists(project, SECOND)
