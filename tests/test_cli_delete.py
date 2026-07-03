@@ -71,3 +71,48 @@ def test_delete_a_root_with_two_children_is_refused(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "error[E_ROOT_HAS_BRANCHES]" in result.stderr
     assert exists(project, FIRST)
+
+
+def test_delete_the_active_version_moves_version_to_the_nearest_sealed_ancestor(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 18."""
+    project = setup_bot(tmp_path, line(), active=THIRD)
+
+    result = run_cli(project, "delete", "--name", "bot", "--version", THIRD, "--yes")
+
+    assert bot_file(project, "VERSION") == f"{SECOND}\n"
+    assert f"VERSION: {THIRD} -> {SECOND}" in result.stdout
+
+
+def test_delete_the_only_sealed_active_ancestor_empties_version(tmp_path: Path) -> None:
+    """With no sealed ancestor left, VERSION is cleared."""
+    versions = [
+        make_version(FIRST, None, body="One\n", sealed=True),
+        make_version(SECOND, FIRST),
+    ]
+    project = setup_bot(tmp_path, versions, active=FIRST)
+
+    run_cli(project, "delete", "--name", "bot", "--version", FIRST, "--yes")
+
+    assert bot_file(project, "VERSION") == ""
+
+
+def test_delete_cascade_removes_the_subtree_and_its_tags_and_reports_them(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 19."""
+    versions = [*line(), make_version(FOURTH, THIRD, body="Four\n", sealed=True)]
+    project = setup_bot(
+        tmp_path, versions, active=FOURTH, tags={"gone": FOURTH, "kept": FIRST}
+    )
+
+    result = run_cli(
+        project, "delete", "--name", "bot", "--version", SECOND, "--cascade", "--yes"
+    )
+
+    assert result.stdout.startswith("deleted 3 versions\n")
+    assert f"  remove tag gone (was {FOURTH})" in result.stdout
+    assert [exists(project, v) for v in (SECOND, THIRD, FOURTH)] == [False] * 3
+    assert bot_file(project, "TAGS") == f"kept {FIRST}\n"
+    assert bot_file(project, "VERSION") == f"{FIRST}\n"
