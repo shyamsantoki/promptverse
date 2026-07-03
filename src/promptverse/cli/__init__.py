@@ -4,6 +4,7 @@ import click
 
 from promptverse.cli.activate import downgrade_command, upgrade_command
 from promptverse.cli.add import add_command
+from promptverse.cli.delete import delete_command
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
 from promptverse.cli.housekeeping import rename_command, sync_command
@@ -43,3 +44,4 @@ main.add_command(diff_command)
 main.add_command(tag_group)
 main.add_command(rename_command)
 main.add_command(sync_command)
+main.add_command(delete_command)
