@@ -116,3 +116,45 @@ def test_delete_cascade_removes_the_subtree_and_its_tags_and_reports_them(
     assert [exists(project, v) for v in (SECOND, THIRD, FOURTH)] == [False] * 3
     assert bot_file(project, "TAGS") == f"kept {FIRST}\n"
     assert bot_file(project, "VERSION") == f"{FIRST}\n"
+
+
+def test_delete_cascade_on_the_root_points_at_destroy(tmp_path: Path) -> None:
+    """E_ROOT_CASCADE."""
+    project = setup_bot(tmp_path, line())
+
+    result = run_cli(
+        project, "delete", "--name", "bot", "--version", FIRST, "--cascade", "--yes"
+    )
+
+    assert result.exit_code == 1
+    assert "error[E_ROOT_CASCADE]" in result.stderr
+    assert "prompt destroy" in result.stderr
+
+
+def test_delete_the_only_version_points_at_destroy(tmp_path: Path) -> None:
+    """Acceptance criterion 20: E_LAST_VERSION."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, sealed=True)])
+
+    result = run_cli(project, "delete", "--name", "bot", "--version", FIRST, "--yes")
+
+    assert result.exit_code == 1
+    assert (
+        "error[E_LAST_VERSION]: this is the only version of the prompt" in result.stderr
+    )
+    assert exists(project, FIRST)
+
+
+def test_delete_without_yes_and_without_a_terminal_shows_the_plan_and_stops(
+    tmp_path: Path,
+) -> None:
+    """E_CONFIRMATION_REQUIRED lists what would happen, plus the undo warning."""
+    project = setup_bot(tmp_path, line(), tags={"old": SECOND})
+
+    result = run_cli(project, "delete", "--name", "bot", "--version", SECOND)
+
+    assert result.exit_code == 1
+    assert "error[E_CONFIRMATION_REQUIRED]" in result.stderr
+    assert f"hint:   delete prompts/bot/{SECOND}.md" in result.stderr
+    assert f"hint:   remove tag old (was {SECOND})" in result.stderr
+    assert "hint: this cannot be undone, except through git" in result.stderr
+    assert exists(project, SECOND)
