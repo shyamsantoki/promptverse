@@ -6,9 +6,16 @@ from promptverse.changelog import update_changelog
 from promptverse.errors import ErrorCode, PromptverseError, WarningCode, format_warning
 from promptverse.frontmatter import BOM
 from promptverse.hashing import normalize_newlines
-from promptverse.plan import Change, Plan, RenameDir, WriteFile
+from promptverse.plan import Change, DeleteDir, Plan, RenameDir, WriteFile
 from promptverse.resolve import validate_name
-from promptverse.store import PROMPT_FILE, PromptState, prompt_path
+from promptverse.store import (
+    PROMPT_FILE,
+    EntryKind,
+    PromptState,
+    classify_name,
+    prompt_path,
+    require_prompt_dir,
+)
 
 
 def plan_rename(prompts_dir: Path, old: str, new: str, *, new_exists: bool) -> Change:
@@ -81,3 +88,57 @@ def plan_sync(state: PromptState) -> Change:
         return Change(Plan(), "changelog up to date", False)
     write = WriteFile(state.path / PROMPT_FILE, updated, is_new=False)
     return Change(Plan(operations=(write,)), "changelog updated", True)
+
+
+MANAGED_KINDS = frozenset(
+    {EntryKind.VERSION, EntryKind.PROMPT_MD, EntryKind.ACTIVE, EntryKind.TAGS}
+)
+UNMANAGED_MARK = "(not managed by promptverse)"
+
+
+def _listing(directory: Path) -> list[str]:
+    """List every file under a prompt directory, marking those the tool does not use.
+
+    Only top-level files with a known name are managed. Anything else, including
+    leftover temporary files and everything in a subfolder, is marked.
+
+    Args:
+        directory: The prompt directory.
+
+    Returns:
+        One note per file, in path order, such as ``file PROMPT.md``.
+    """
+    notes = []
+    for path in sorted(directory.rglob("*")):
+        if path.is_dir() and not path.is_symlink():
+            continue
+        relative = path.relative_to(directory)
+        managed = (
+            len(relative.parts) == 1 and classify_name(relative.name) in MANAGED_KINDS
+        )
+        mark = "" if managed else f" {UNMANAGED_MARK}"
+        notes.append(f"file {relative.as_posix()}{mark}")
+    return notes
+
+
+def plan_destroy(prompts_dir: Path, name: str) -> Change:
+    """Plan removing a whole prompt directory.
+
+    The directory is not read as a prompt, so a damaged one can be destroyed too.
+    The plan lists every file in it, because deleting is the one thing git can
+    undo but this tool cannot.
+
+    Args:
+        prompts_dir: The prompts directory.
+        name: The prompt name.
+
+    Returns:
+        A plan that deletes the directory, with a note per file.
+
+    Raises:
+        PromptverseError: With ``E_BAD_NAME``, ``E_PATH_ESCAPE`` or
+            ``E_PROMPT_NOT_FOUND``.
+    """
+    directory = require_prompt_dir(prompts_dir, name)
+    plan = Plan(operations=(DeleteDir(directory),), notes=tuple(_listing(directory)))
+    return Change(plan, f"destroyed {name}", True)
