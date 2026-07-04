@@ -11,6 +11,7 @@ from promptverse.store import (
     list_prompt_names,
     prompt_path,
     read_prompt,
+    require_prompt_dir,
     scan_directory,
 )
 
@@ -448,3 +449,35 @@ def test_ensure_loadable_raises_for_a_file_with_an_impossible_date(
     assert caught.value.message.startswith(
         "20251139T190234Z.md looks like a version file"
     )
+
+
+def test_require_prompt_dir_returns_the_directory_without_reading_it(
+    tmp_path: Path,
+) -> None:
+    """Even a directory full of unreadable files is found."""
+    directory = write_prompt(
+        tmp_path, "onboarding", **{"PROMPT__md": "not valid front matter"}
+    )
+
+    assert require_prompt_dir(tmp_path, "onboarding") == directory
+
+
+def test_require_prompt_dir_lists_the_prompts_that_exist_when_one_is_missing(
+    tmp_path: Path,
+) -> None:
+    """E_PROMPT_NOT_FOUND, with the same hint as read_prompt."""
+    write_prompt(tmp_path, "alpha")
+
+    with pytest.raises(PromptverseError) as caught:
+        require_prompt_dir(tmp_path, "beta")
+
+    assert caught.value.code is ErrorCode.PROMPT_NOT_FOUND
+    assert caught.value.hints == ("existing prompts: alpha",)
+
+
+def test_require_prompt_dir_rejects_an_unsafe_name(tmp_path: Path) -> None:
+    """E_BAD_NAME, before any path is built."""
+    with pytest.raises(PromptverseError) as caught:
+        require_prompt_dir(tmp_path, "../x")
+
+    assert caught.value.code is ErrorCode.BAD_NAME
