@@ -210,3 +210,38 @@ def test_delete_quiet_prints_nothing(tmp_path: Path) -> None:
 
     assert (result.exit_code, result.stdout) == (0, "")
     assert not exists(project, SECOND)
+
+
+def test_delete_needs_the_version_option_when_it_cannot_ask(tmp_path: Path) -> None:
+    """E_MISSING_OPTION names the flag."""
+    result = run_cli(setup_bot(tmp_path, line()), "delete", "--name", "bot", "--yes")
+
+    assert result.exit_code == 1
+    assert "error[E_MISSING_OPTION]: missing required option --version" in result.stderr
+
+
+def test_delete_accepts_a_prefix_or_a_tag_as_the_target(tmp_path: Path) -> None:
+    """Plain targets work."""
+    project = setup_bot(tmp_path, line(), tags={"bad": THIRD})
+
+    by_prefix = run_cli(
+        project, "delete", "--name", "bot", "--version", "20251202", "--yes"
+    )
+
+    assert by_prefix.stdout.startswith(f"deleted {THIRD}")
+
+
+def test_delete_reports_an_unknown_version(tmp_path: Path) -> None:
+    """E_VERSION_NOT_FOUND."""
+    result = run_cli(
+        setup_bot(tmp_path, line()),
+        "delete",
+        "--name",
+        "bot",
+        "--version",
+        "nothing",
+        "--yes",
+    )
+
+    assert result.exit_code == 1
+    assert "error[E_VERSION_NOT_FOUND]" in result.stderr
