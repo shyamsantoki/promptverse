@@ -316,6 +316,26 @@ def _not_found(prompts_dir: Path, name: str) -> PromptverseError:
     )
 
 
+def require_prompt_dir(prompts_dir: Path, name: str) -> Path:
+    """Return the directory of an existing prompt without reading anything in it.
+
+    Args:
+        prompts_dir: The prompts directory.
+        name: The prompt name.
+
+    Returns:
+        The prompt directory.
+
+    Raises:
+        PromptverseError: With ``E_BAD_NAME`` or ``E_PATH_ESCAPE`` for an unsafe name,
+            or ``E_PROMPT_NOT_FOUND`` if there is no such directory.
+    """
+    path = prompt_path(prompts_dir, name)
+    if not path.is_dir():
+        raise _not_found(prompts_dir, name)
+    return path
+
+
 def read_prompt(prompts_dir: Path, name: str) -> PromptState:
     """Read one prompt directory.
 
@@ -331,9 +351,7 @@ def read_prompt(prompts_dir: Path, name: str) -> PromptState:
             name, ``E_PROMPT_NOT_FOUND`` if there is no such directory, or
             ``E_FRONTMATTER`` if PROMPT.md, VERSION or TAGS is not UTF-8.
     """
-    path = prompt_path(prompts_dir, name)
-    if not path.is_dir():
-        raise _not_found(prompts_dir, name)
+    path = require_prompt_dir(prompts_dir, name)
     scan = scan_directory(path)
     versions, errors = _load_versions(path, scan[EntryKind.VERSION])
     tags, tag_errors = _load_tags(path, scan[EntryKind.TAGS])
