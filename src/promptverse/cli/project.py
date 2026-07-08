@@ -29,6 +29,45 @@ def load_project(env: Environment, config: Path | None) -> Config:
     return load_config(find_config(env.cwd, config, env.environ))
 
 
+def name_required(project: Config) -> PromptverseError:
+    """Build the error for a command that cannot tell which prompt to act on.
+
+    Args:
+        project: The loaded project.
+
+    Returns:
+        An ``E_NAME_REQUIRED`` error that lists the prompts there are.
+    """
+    names = list_prompt_names(project.prompts_dir)
+    hint = (
+        f"prompts: {', '.join(names)}" if names else "no prompts yet, run: prompt add"
+    )
+    return PromptverseError(
+        ErrorCode.NAME_REQUIRED,
+        "missing required option --name",
+        ["pass --name NAME", hint],
+    )
+
+
+def require_name(project: Config, name: str | None) -> str:
+    """Return the ``--name`` of a command that never guesses the prompt.
+
+    Args:
+        project: The loaded project.
+        name: The ``--name`` value, or None.
+
+    Returns:
+        The name.
+
+    Raises:
+        PromptverseError: With ``E_NAME_REQUIRED`` when it is missing, even if only
+            one prompt exists.
+    """
+    if name is None:
+        raise name_required(project)
+    return name
+
+
 def choose_prompt(
     env: Environment, project: Config, name: str | None, no_input: bool
 ) -> str:
@@ -56,14 +95,7 @@ def choose_prompt(
     if len(names) == 1 and is_interactive(env, no_input):
         click.echo(f"Using prompt '{names[0]}'", err=True)
         return names[0]
-    hint = (
-        f"prompts: {', '.join(names)}" if names else "no prompts yet, run: prompt add"
-    )
-    raise PromptverseError(
-        ErrorCode.NAME_REQUIRED,
-        "missing required option --name",
-        ["pass --name NAME", hint],
-    )
+    raise name_required(project)
 
 
 def load_prompt(
