@@ -3,13 +3,13 @@
 from pathlib import Path
 
 import pytest
-from builders import FIRST, SECOND, make_state, make_version
+from builders import FIRST, SECOND, make_state, make_version, write_prompt
 
 from promptverse.changelog import render_changelog
 from promptverse.errors import ErrorCode, PromptverseError
-from promptverse.housekeeping import plan_rename, plan_sync
+from promptverse.housekeeping import plan_destroy, plan_rename, plan_sync
 from promptverse.model import Version
-from promptverse.plan import RenameDir, WriteFile
+from promptverse.plan import DeleteDir, RenameDir, WriteFile
 from promptverse.promptdoc import PromptInfo, render_prompt_md
 
 PROMPTS = Path("/project/prompts")
@@ -140,3 +140,82 @@ def test_plan_sync_reports_broken_front_matter() -> None:
         plan_sync(make_state(*versions(), prompt_md="no front matter"))
 
     assert caught.value.code is ErrorCode.FRONTMATTER
+
+
+def test_plan_destroy_deletes_the_directory_and_lists_every_file(
+    tmp_path: Path,
+) -> None:
+    """Known files are listed plainly, in path order."""
+    directory = write_prompt(
+        tmp_path, "bot", versions(), active=SECOND, tags={"prod": SECOND}
+    )
+
+    change = plan_destroy(tmp_path, "bot")
+
+    assert change.plan.operations == (DeleteDir(directory),)
+    assert (change.summary, change.changed) == ("destroyed bot", True)
+    assert change.plan.notes == (
+        f"file {FIRST}.md",
+        f"file {SECOND}.md",
+        "file PROMPT.md",
+        "file TAGS",
+        "file VERSION",
+    )
+
+
+def test_plan_destroy_marks_files_the_tool_does_not_manage(tmp_path: Path) -> None:
+    """Stray files, leftovers and everything in a subfolder are marked."""
+    directory = write_prompt(tmp_path, "bot", versions())
+    (directory / "notes.txt").write_text("mine")
+    (directory / ".promptverse-bak-0001").write_text("old")
+    (directory / "sub").mkdir()
+    (directory / "sub" / "inner.md").write_text("x")
+
+    notes = plan_destroy(tmp_path, "bot").plan.notes
+
+    assert "file notes.txt (not managed by promptverse)" in notes
+    assert "file .promptverse-bak-0001 (not managed by promptverse)" in notes
+    assert "file sub/inner.md (not managed by promptverse)" in notes
+    assert f"file {FIRST}.md" in notes
+
+
+def test_plan_destroy_works_on_a_damaged_prompt(tmp_path: Path) -> None:
+    """Unreadable files are listed, not parsed."""
+    directory = write_prompt(tmp_path, "bot", versions())
+    (directory / f"{FIRST}.md").write_bytes(b"\xff\xfe not text")
+    (directory / "PROMPT.md").write_bytes(b"\xff")
+
+    change = plan_destroy(tmp_path, "bot")
+
+    assert change.changed is True
+
+
+def test_plan_destroy_does_not_follow_a_symlinked_directory_inside(
+    tmp_path: Path,
+) -> None:
+    """A link is listed as one entry, never walked into."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("keep")
+    directory = write_prompt(tmp_path / "prompts", "bot", versions())
+    (directory / "link").symlink_to(outside, target_is_directory=True)
+
+    notes = plan_destroy(tmp_path / "prompts", "bot").plan.notes
+
+    assert "file link (not managed by promptverse)" in notes
+    assert not any("secret.txt" in note for note in notes)
+
+
+def test_plan_destroy_reports_a_missing_prompt_and_an_unsafe_name(
+    tmp_path: Path,
+) -> None:
+    """E_PROMPT_NOT_FOUND and E_BAD_NAME."""
+    write_prompt(tmp_path, "alpha", versions())
+
+    with pytest.raises(PromptverseError) as missing:
+        plan_destroy(tmp_path, "beta")
+    with pytest.raises(PromptverseError) as unsafe:
+        plan_destroy(tmp_path, "../x")
+
+    assert missing.value.code is ErrorCode.PROMPT_NOT_FOUND
+    assert unsafe.value.code is ErrorCode.BAD_NAME
