@@ -189,3 +189,40 @@ def emit_warning(warning: str) -> None:
     click.echo(
         warning if warning.startswith("warning") else f"warning: {warning}", err=True
     )
+
+
+def confirm_by_name(
+    env: Environment, yes: bool, no_input: bool, name: str, details: list[str]
+) -> None:
+    """Make the user type a prompt's name before something drastic happens.
+
+    With ``--yes`` nothing is asked. On a terminal the details are shown and the
+    exact name must be typed. Without a terminal the command fails.
+
+    Args:
+        env: The process facts.
+        yes: Whether ``--yes`` was given.
+        no_input: Whether ``--no-input`` was given.
+        name: The prompt name that must be typed.
+        details: The lines that explain what is about to happen.
+
+    Raises:
+        PromptverseError: With ``E_CONFIRMATION_REQUIRED`` when it cannot ask and
+            ``--yes`` was not given, or when the wrong name was typed.
+    """
+    if yes:
+        return
+    if not is_interactive(env, no_input):
+        raise PromptverseError(
+            ErrorCode.CONFIRMATION_REQUIRED,
+            "this needs confirmation",
+            [*details, "pass --yes to go ahead"],
+        )
+    for line in details:
+        click.echo(line, err=True)
+    typed = str(click.prompt(f"Type the prompt name ({name}) to confirm", default=""))
+    if typed != name:
+        raise PromptverseError(
+            ErrorCode.CONFIRMATION_REQUIRED,
+            "the name did not match, nothing was changed",
+        )
