@@ -13,6 +13,7 @@ from promptverse.cli.project import (
     emit_warning,
     load_project,
     load_prompt,
+    require_name,
     require_option,
 )
 from promptverse.config import Config, load_config, render_config
@@ -271,3 +272,19 @@ def test_emit_warning_prefixes_plain_text_and_keeps_coded_text(
     emit_warning(text)
 
     assert capsys.readouterr().err == printed
+
+
+def test_require_name_returns_a_given_name(tmp_path: Path) -> None:
+    """A name from the command line is used as it is."""
+    assert require_name(project_with(tmp_path), "bot") == "bot"
+
+
+def test_require_name_never_guesses_even_for_a_single_prompt(tmp_path: Path) -> None:
+    """E_NAME_REQUIRED lists the prompts, whatever the terminal."""
+    project = project_with(tmp_path, "onboarding")
+
+    with pytest.raises(PromptverseError) as caught:
+        require_name(project, None)
+
+    assert caught.value.code is ErrorCode.NAME_REQUIRED
+    assert caught.value.hints == ("pass --name NAME", "prompts: onboarding")
