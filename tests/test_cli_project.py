@@ -10,6 +10,7 @@ from builders import make_environment
 from promptverse.cli.project import (
     choose_prompt,
     confirm,
+    confirm_by_name,
     emit_warning,
     load_project,
     load_prompt,
@@ -288,3 +289,42 @@ def test_require_name_never_guesses_even_for_a_single_prompt(tmp_path: Path) -> 
 
     assert caught.value.code is ErrorCode.NAME_REQUIRED
     assert caught.value.hints == ("pass --name NAME", "prompts: onboarding")
+
+
+def test_confirm_by_name_does_nothing_with_yes(tmp_path: Path) -> None:
+    """--yes skips the question."""
+    confirm_by_name(
+        make_environment(tmp_path, interactive=True), True, False, "bot", ["x"]
+    )
+
+
+def test_confirm_by_name_fails_without_a_terminal_and_lists_the_details(
+    tmp_path: Path,
+) -> None:
+    """E_CONFIRMATION_REQUIRED, with how to go ahead."""
+    with pytest.raises(PromptverseError) as caught:
+        confirm_by_name(make_environment(tmp_path), False, False, "bot", ["file a"])
+
+    assert caught.value.code is ErrorCode.CONFIRMATION_REQUIRED
+    assert caught.value.hints == ("file a", "pass --yes to go ahead")
+
+
+@pytest.mark.parametrize(
+    ("typed", "goes_ahead"), [("bot\n", True), ("Bot\n", False), ("\n", False)]
+)
+def test_confirm_by_name_needs_the_exact_name_on_a_terminal(
+    tmp_path: Path, typed: str, goes_ahead: bool
+) -> None:
+    """Only the exact name lets the command continue."""
+    env = make_environment(tmp_path, interactive=True)
+
+    @click.command()
+    def sample() -> None:
+        """Ask for the name in a throwaway command."""
+        confirm_by_name(env, False, False, "bot", ["file a"])
+        click.echo("went ahead")
+
+    result = click.testing.CliRunner().invoke(sample, input=typed)
+
+    assert ("went ahead" in result.output) is goes_ahead
+    assert (result.exit_code == 0) is goes_ahead
