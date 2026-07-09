@@ -7,7 +7,7 @@ from promptverse.cli.add import add_command
 from promptverse.cli.delete import delete_command
 from promptverse.cli.env import Environment
 from promptverse.cli.group import PromptverseGroup
-from promptverse.cli.housekeeping import rename_command, sync_command
+from promptverse.cli.housekeeping import destroy_command, rename_command, sync_command
 from promptverse.cli.init import init_command
 from promptverse.cli.reading import (
     current_command,
@@ -45,3 +45,4 @@ main.add_command(tag_group)
 main.add_command(rename_command)
 main.add_command(sync_command)
 main.add_command(delete_command)
+main.add_command(destroy_command)
