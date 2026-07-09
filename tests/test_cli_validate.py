@@ -1,5 +1,6 @@
 """Tests for the validate command."""
 
+import json
 from pathlib import Path
 
 from builders import (
@@ -69,3 +70,45 @@ def test_validate_strict_turns_warnings_into_a_failure(tmp_path: Path) -> None:
 
     assert (plain.exit_code, strict.exit_code) == (0, 1)
     assert plain.stdout == strict.stdout
+
+
+def test_validate_json_has_ok_and_the_problem_list(tmp_path: Path) -> None:
+    """The shape from the spec, with only JSON on stdout."""
+    project = setup_bot(tmp_path, sealed_chain())
+
+    result = run_cli(project, "validate", "--json")
+
+    assert result.stderr == ""
+    assert json.loads(result.stdout) == {
+        "ok": True,
+        "problems": [
+            {
+                "prompt": "bot",
+                "code": "W_NO_ACTIVE",
+                "severity": "warning",
+                "path": "bot/VERSION",
+                "message": "no version is active, run: prompt upgrade",
+            }
+        ],
+    }
+
+
+def test_validate_json_reports_not_ok_for_strict_and_for_errors(tmp_path: Path) -> None:
+    """The ok field follows the exit status, and that follows --strict."""
+    project = setup_bot(tmp_path, sealed_chain())
+
+    strict = run_cli(project, "validate", "--json", "--strict")
+
+    assert strict.exit_code == 1
+    assert json.loads(strict.stdout)["ok"] is False
+
+
+def test_validate_json_for_a_clean_project_is_ok_with_no_problems(
+    tmp_path: Path,
+) -> None:
+    """An empty problem list."""
+    project = setup_bot(tmp_path, sealed_chain(), active=SECOND)
+
+    result = run_cli(project, "validate", "--json")
+
+    assert json.loads(result.stdout) == {"ok": True, "problems": []}
