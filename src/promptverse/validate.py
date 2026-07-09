@@ -507,6 +507,8 @@ def check_prompt_md(state: PromptState) -> list[Problem]:
         changelog and the inputs.
     """
     if state.prompt_md is None:
+        if any(item.file == PROMPT_FILE for item in state.errors):
+            return []
         message = "the file is missing, every prompt needs a PROMPT.md"
         return [
             _problem(
