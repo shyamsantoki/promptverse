@@ -6,9 +6,11 @@ from pathlib import Path
 from builders import (
     FIRST,
     SECOND,
+    make_project,
     make_version,
     run_cli,
     setup_bot,
+    write_prompt,
 )
 
 from promptverse.model import Version
@@ -112,3 +114,44 @@ def test_validate_json_for_a_clean_project_is_ok_with_no_problems(
     result = run_cli(project, "validate", "--json")
 
     assert json.loads(result.stdout) == {"ok": True, "problems": []}
+
+
+def test_validate_checks_every_prompt_when_no_name_is_given(tmp_path: Path) -> None:
+    """Problems from several prompts come out in prompt order."""
+    project = make_project(tmp_path)
+    write_prompt(project / "prompts", "zeta", sealed_chain())
+    write_prompt(project / "prompts", "alpha", sealed_chain())
+
+    result = run_cli(project, "validate")
+
+    assert [line.split()[1] for line in result.stdout.splitlines()] == [
+        "alpha/VERSION:",
+        "zeta/VERSION:",
+    ]
+
+
+def test_validate_with_a_name_checks_only_that_prompt(tmp_path: Path) -> None:
+    """The others are left out of the report."""
+    project = make_project(tmp_path)
+    write_prompt(project / "prompts", "alpha", sealed_chain())
+    write_prompt(project / "prompts", "zeta", sealed_chain())
+
+    result = run_cli(project, "validate", "--name", "zeta")
+
+    assert "alpha" not in result.stdout
+    assert "zeta/VERSION" in result.stdout
+
+
+def test_validate_reports_a_prompt_name_that_does_not_exist(tmp_path: Path) -> None:
+    """E_PROMPT_NOT_FOUND, as for the other commands."""
+    result = run_cli(setup_bot(tmp_path, sealed_chain()), "validate", "--name", "nope")
+
+    assert result.exit_code == 1
+    assert "error[E_PROMPT_NOT_FOUND]: no prompt named 'nope'" in result.stderr
+
+
+def test_validate_on_a_project_with_no_prompts_passes(tmp_path: Path) -> None:
+    """Nothing to check is not a problem."""
+    result = run_cli(make_project(tmp_path), "validate")
+
+    assert (result.exit_code, result.stdout) == (0, "No problems found.\n")
