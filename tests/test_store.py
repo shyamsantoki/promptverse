@@ -481,3 +481,21 @@ def test_require_prompt_dir_rejects_an_unsafe_name(tmp_path: Path) -> None:
         require_prompt_dir(tmp_path, "../x")
 
     assert caught.value.code is ErrorCode.BAD_NAME
+
+
+def test_a_version_file_that_is_not_utf8_does_not_stop_the_other_files(
+    tmp_path: Path,
+) -> None:
+    """VERSION and PROMPT.md that cannot be decoded are recorded, not raised."""
+    directory = write_prompt(tmp_path, "onboarding", **{f"{ROOT_ID}__md": ROOT_TEXT})
+    (directory / "VERSION").write_bytes(b"\xff\xfe")
+    (directory / "PROMPT.md").write_bytes(b"\xff")
+
+    state = read_prompt(tmp_path, "onboarding")
+
+    assert (state.active, state.prompt_md) == (None, None)
+    assert sorted((problem.file, problem.error.code) for problem in state.errors) == [
+        ("PROMPT.md", ErrorCode.FRONTMATTER),
+        ("VERSION", ErrorCode.FRONTMATTER),
+    ]
+    assert list(state.versions) == [ROOT_ID]
