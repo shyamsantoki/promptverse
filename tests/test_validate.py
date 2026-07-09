@@ -700,3 +700,12 @@ def test_validate_project_lists_config_problems_before_each_prompt() -> None:
         "W_NO_ACTIVE",
         "E_PROMPT_MD_MISSING",
     ]
+
+
+def test_check_prompt_md_does_not_call_an_unreadable_file_missing() -> None:
+    """The load error already says what is wrong, so there is no second report."""
+    error = PromptverseError(ErrorCode.FRONTMATTER, "PROMPT.md: not valid UTF-8 text")
+    state = make_state(errors=[LoadProblem("PROMPT.md", error)])
+
+    assert check_prompt_md(state) == []
+    assert codes(check_files(state)) == ["E_FRONTMATTER"]
