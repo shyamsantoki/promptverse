@@ -295,6 +295,27 @@ def _load_tags(
         return {}, [LoadProblem(file_names[0], err)]
 
 
+def _read_optional(
+    directory: Path, file_names: Sequence[str]
+) -> tuple[str | None, list[LoadProblem]]:
+    """Read a file that may be absent, recording it when it cannot be decoded.
+
+    Args:
+        directory: The prompt directory.
+        file_names: The matching entries found, none or one.
+
+    Returns:
+        The text, or None when the file is absent or unreadable, and the load
+        problem when it could not be decoded.
+    """
+    if not file_names:
+        return None, []
+    try:
+        return _read_text(directory / file_names[0]), []
+    except PromptverseError as err:
+        return None, [LoadProblem(file_names[0], err)]
+
+
 def _not_found(prompts_dir: Path, name: str) -> PromptverseError:
     """Build the error for a prompt that has no directory.
 
@@ -355,18 +376,16 @@ def read_prompt(prompts_dir: Path, name: str) -> PromptState:
     scan = scan_directory(path)
     versions, errors = _load_versions(path, scan[EntryKind.VERSION])
     tags, tag_errors = _load_tags(path, scan[EntryKind.TAGS])
-    active_files = scan[EntryKind.ACTIVE]
-    prompt_files = scan[EntryKind.PROMPT_MD]
+    active_text, active_errors = _read_optional(path, scan[EntryKind.ACTIVE])
+    prompt_text, prompt_errors = _read_optional(path, scan[EntryKind.PROMPT_MD])
     return PromptState(
         name=name,
         path=path,
         versions=versions,
-        active=parse_active(_read_text(path / active_files[0]))
-        if active_files
-        else None,
+        active=parse_active(active_text) if active_text is not None else None,
         tags=tags,
-        prompt_md=_read_text(path / prompt_files[0]) if prompt_files else None,
-        errors=tuple(errors + tag_errors),
+        prompt_md=prompt_text,
+        errors=tuple(errors + tag_errors + active_errors + prompt_errors),
         bad_version_files=scan[EntryKind.BAD_VERSION_ID],
         stale_files=scan[EntryKind.TEMP],
         stray_files=scan[EntryKind.STRAY],
