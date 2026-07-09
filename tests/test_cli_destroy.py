@@ -6,6 +6,7 @@ import pytest
 from builders import (
     FIRST,
     SECOND,
+    make_project,
     make_version,
     run_cli,
     setup_bot,
@@ -124,3 +125,41 @@ def test_destroy_leaves_other_prompts_alone(tmp_path: Path) -> None:
     run_cli(project, "destroy", "--name", "bot", "--yes")
 
     assert (project / "prompts" / "other" / "PROMPT.md").is_file()
+
+
+def test_destroy_works_on_a_prompt_with_unreadable_files(tmp_path: Path) -> None:
+    """A damaged prompt is the one most worth removing."""
+    project = setup_bot(tmp_path, two_versions())
+    (bot_dir(project) / f"{FIRST}.md").write_bytes(b"\xff\xfe")
+    (bot_dir(project) / "PROMPT.md").write_bytes(b"\xff")
+
+    result = run_cli(project, "destroy", "--name", "bot", "--yes")
+
+    assert result.exit_code == 0
+    assert not bot_dir(project).exists()
+
+
+def test_destroy_reports_a_prompt_that_does_not_exist(tmp_path: Path) -> None:
+    """E_PROMPT_NOT_FOUND lists the existing prompts."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "destroy", "--name", "nope", "--yes")
+
+    assert result.exit_code == 1
+    assert "error[E_PROMPT_NOT_FOUND]: no prompt named 'nope'" in result.stderr
+    assert "hint: existing prompts: bot" in result.stderr
+
+
+def test_destroy_refuses_a_name_that_could_leave_the_prompts_directory(
+    tmp_path: Path,
+) -> None:
+    """E_BAD_NAME, and nothing outside the prompts directory is touched."""
+    project = make_project(tmp_path)
+    outside = tmp_path / "keep"
+    outside.mkdir()
+
+    result = run_cli(project, "destroy", "--name", "../keep", "--yes")
+
+    assert result.exit_code == 1
+    assert "error[E_BAD_NAME]" in result.stderr
+    assert outside.is_dir()
