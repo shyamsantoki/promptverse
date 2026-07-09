@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from builders import (
     FIRST,
     SECOND,
@@ -53,3 +54,39 @@ def test_destroy_always_needs_the_name_even_for_a_single_prompt(tmp_path: Path) 
     assert "error[E_NAME_REQUIRED]" in plain.stderr
     assert "hint: prompts: bot" in on_terminal.stderr
     assert bot_dir(project).is_dir()
+
+
+def test_destroy_without_yes_and_without_a_terminal_lists_the_files_and_stops(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 20: E_CONFIRMATION_REQUIRED, nothing removed."""
+    project = setup_bot(tmp_path, two_versions())
+    (bot_dir(project) / "notes.txt").write_text("mine")
+
+    result = run_cli(project, "destroy", "--name", "bot")
+
+    assert result.exit_code == 1
+    assert "error[E_CONFIRMATION_REQUIRED]: this needs confirmation" in result.stderr
+    assert "hint:   delete directory prompts/bot" in result.stderr
+    assert f"hint:   file {FIRST}.md" in result.stderr
+    assert "hint:   file notes.txt (not managed by promptverse)" in result.stderr
+    assert "hint: pass --yes to go ahead" in result.stderr
+    assert bot_dir(project).is_dir()
+
+
+@pytest.mark.parametrize(
+    ("typed", "removed"), [("bot\n", True), ("Bot\n", False), ("\n", False)]
+)
+def test_destroy_on_a_terminal_needs_the_exact_name_typed(
+    tmp_path: Path, typed: str, removed: bool
+) -> None:
+    """Anything but the prompt's name leaves the prompt alone."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(
+        project, "destroy", "--name", "bot", interactive=True, answers=typed
+    )
+
+    assert (result.exit_code == 0) is removed
+    assert bot_dir(project).exists() is not removed
+    assert "Type the prompt name (bot) to confirm" in result.stdout
