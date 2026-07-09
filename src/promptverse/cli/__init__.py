@@ -19,6 +19,7 @@ from promptverse.cli.reading import (
 from promptverse.cli.seal import seal_command
 from promptverse.cli.tag import tag_group
 from promptverse.cli.update import update_command
+from promptverse.cli.validating import validate_command
 
 
 @click.group(cls=PromptverseGroup)
@@ -46,3 +47,4 @@ main.add_command(rename_command)
 main.add_command(sync_command)
 main.add_command(delete_command)
 main.add_command(destroy_command)
+main.add_command(validate_command)
