@@ -9,6 +9,7 @@ from builders import (
     make_version,
     run_cli,
     setup_bot,
+    write_prompt,
 )
 
 from promptverse.model import Version
@@ -90,3 +91,36 @@ def test_destroy_on_a_terminal_needs_the_exact_name_typed(
     assert (result.exit_code == 0) is removed
     assert bot_dir(project).exists() is not removed
     assert "Type the prompt name (bot) to confirm" in result.stdout
+
+
+def test_destroy_dry_run_prints_the_plan_and_removes_nothing(tmp_path: Path) -> None:
+    """No confirmation is needed, and the directory stays."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "destroy", "--name", "bot", "--dry-run")
+
+    assert result.exit_code == 0
+    assert result.stdout.startswith(
+        "destroyed bot\nPlanned changes:\n  delete directory prompts/bot\n"
+    )
+    assert bot_dir(project).is_dir()
+
+
+def test_destroy_quiet_prints_nothing(tmp_path: Path) -> None:
+    """-q hides the report but still removes the prompt."""
+    project = setup_bot(tmp_path, two_versions())
+
+    result = run_cli(project, "destroy", "--name", "bot", "--yes", "-q")
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert not bot_dir(project).exists()
+
+
+def test_destroy_leaves_other_prompts_alone(tmp_path: Path) -> None:
+    """Only the named directory goes."""
+    project = setup_bot(tmp_path, two_versions())
+    write_prompt(project / "prompts", "other", two_versions())
+
+    run_cli(project, "destroy", "--name", "bot", "--yes")
+
+    assert (project / "prompts" / "other" / "PROMPT.md").is_file()
