@@ -216,3 +216,37 @@ def test_a_path_like_name_or_version_never_reaches_the_disk(tmp_path: Path) -> N
     assert "error[E_BAD_NAME]" in bad_name.stderr
     assert "error[E_VERSION_NOT_FOUND]" in bad_version.stderr
     assert sorted(path.name for path in tmp_path.rglob("*")) == before
+
+
+def test_exit_codes_are_0_for_success_1_for_a_refusal_and_2_for_bad_usage(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 24."""
+    run_the_worked_example(tmp_path)
+
+    success = run_cli(tmp_path, "validate")
+    refusal = run_cli(tmp_path, "tag", "rm", "nope", "--name", "user_onboarding")
+    usage = run_cli(tmp_path, "tag", "frobnicate")
+
+    assert (success.exit_code, refusal.exit_code, usage.exit_code) == (0, 1, 2)
+
+
+def test_a_dry_run_changes_nothing_across_every_writing_command(tmp_path: Path) -> None:
+    """Acceptance criterion 24: --dry-run prints a plan and writes nothing."""
+    run_the_worked_example(tmp_path)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    name = ["--name", "user_onboarding"]
+
+    for args in (
+        ["downgrade", *name, "--dry-run"],
+        ["update", *name, "-m", "x", "--dry-run"],
+        ["tag", "set", "prod", *name, "--dry-run"],
+        ["rename", *name, "--to", "other", "--dry-run"],
+        ["delete", *name, "--version", ROOT_ID, "--dry-run"],
+        ["destroy", *name, "--dry-run"],
+        ["sync", *name, "--dry-run"],
+        ["seal", *name, "--version", CHILD_ID, "--dry-run"],
+    ):
+        assert run_cli(tmp_path, *args).exit_code == 0, args
+
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
