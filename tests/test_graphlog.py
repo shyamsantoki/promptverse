@@ -15,6 +15,8 @@ B = "20250102T000000Z"
 C = "20250103T000000Z"
 D = "20250104T000000Z"
 E = "20250105T000000Z"
+F = "20250106T000000Z"
+G = "20250107T000000Z"
 
 
 def test_a_chain_is_listed_newest_first() -> None:
@@ -184,3 +186,29 @@ def test_an_orphan_is_drawn_as_its_own_top() -> None:
 def test_nothing_is_drawn_for_an_empty_prompt() -> None:
     """No versions, no lines."""
     assert layout(build_graph([])) == []
+
+
+def test_a_column_freed_in_the_middle_is_used_by_the_next_tip() -> None:
+    """A join that leaves a gap between two rails does not widen the drawing."""
+    rows = drawn(
+        make_version(A, None),
+        make_version(B, A),
+        make_version(C, A),
+        make_version(D, A),
+        make_version(E, B),
+        make_version(F, D),
+        make_version(G, A),
+    )
+
+    assert rows == [
+        ("*", G),
+        ("| *", F),
+        ("| | *", E),
+        ("| * |", D),
+        ("|/  |", None),
+        ("| * |", C),
+        ("|/  |", None),
+        ("|   *", B),
+        ("|__/", None),
+        ("*", A),
+    ]
