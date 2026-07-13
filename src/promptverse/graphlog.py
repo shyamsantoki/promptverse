@@ -1,6 +1,29 @@
 """Laying out the version graph as rails, the way ``git log --graph`` draws it."""
 
+from dataclasses import dataclass
+
 from promptverse.graph import Graph, children
+
+NODE = "*"
+RAIL = "|"
+MERGE = "/"
+CROSS = "_"
+GAP = " "
+
+
+@dataclass(frozen=True)
+class GraphRow:
+    """One line of the drawing.
+
+    Attributes:
+        rails: The rails and the node of the line, such as ``| * |``. It has no
+            trailing spaces and is not padded to a common width yet.
+        version_id: The version the line is for, or None for a connector line
+            that only joins two rails.
+    """
+
+    rails: str
+    version_id: str | None
 
 
 def _reachable(graph: Graph) -> set[str]:
@@ -57,3 +80,46 @@ def newest_first(graph: Graph) -> list[str]:
             if waiting[parent] == 0:
                 ready.append(parent)
     return order
+
+
+def node_line(rails: list[str | None], column: int) -> str:
+    """Draw the line of one version: its node among the rails of other branches.
+
+    Args:
+        rails: What each column waits for. None marks a free column.
+        column: The column the version sits in.
+
+    Returns:
+        A node in its column, a rail in every other busy column, spaces in free ones.
+    """
+    cells = [
+        NODE if index == column else (RAIL if waiting is not None else GAP)
+        for index, waiting in enumerate(rails)
+    ]
+    return " ".join(cells).rstrip()
+
+
+def join_line(rails: list[str | None], keep: int, merging: int) -> str:
+    """Draw the line where one rail joins the rail on its left.
+
+    Columns sit on even positions of the line. The joining rail ends in a slash
+    right before its own column, and an underscore run carries it under any rail
+    it crosses, as ``git log --graph`` does.
+
+    Args:
+        rails: What each column waits for, before the join.
+        keep: The column that goes on, the left one.
+        merging: The column that ends here. It must be right of ``keep``.
+
+    Returns:
+        The line, with a rail in every busy column except the merging one.
+    """
+    cells = [GAP] * (2 * len(rails))
+    for index, waiting in enumerate(rails):
+        if waiting is not None and index != merging:
+            cells[2 * index] = RAIL
+    for position in range(2 * keep + 1, 2 * merging - 1):
+        if cells[position] == GAP:
+            cells[position] = CROSS
+    cells[2 * merging - 1] = MERGE
+    return "".join(cells).rstrip()
