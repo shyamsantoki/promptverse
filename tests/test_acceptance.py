@@ -4,8 +4,10 @@ import json
 import shutil
 from pathlib import Path
 
-from builders import run_cli
+from builders import make_environment, run_cli
+from click.testing import CliRunner
 
+from promptverse.cli import main
 from promptverse.store import read_prompt
 from promptverse.validate import validate_prompt
 
@@ -128,3 +130,57 @@ def test_a_cloned_project_can_still_be_changed(tmp_path: Path) -> None:
     assert state.active == ROOT_ID
     assert validate_prompt(state) == []
     assert (original / "src" / "prompts" / "user_onboarding").is_dir()
+
+
+def test_commands_find_the_config_from_a_subdirectory(tmp_path: Path) -> None:
+    """Criterion 26: dir is relative to the config file, not the current folder."""
+    run_the_worked_example(tmp_path)
+    deep = tmp_path / "src" / "app" / "deep"
+    deep.mkdir(parents=True)
+
+    result = run_cli(deep, "current", "--name", "user_onboarding")
+
+    assert (result.exit_code, result.stdout) == (0, f"{CHILD_ID}\n")
+
+
+def test_a_config_from_a_newer_format_is_refused_by_every_command(
+    tmp_path: Path,
+) -> None:
+    """Criterion 26: format_version 99 stops every command with a hint to upgrade."""
+    run_the_worked_example(tmp_path)
+    config = tmp_path / "prompts.toml"
+    config.write_text(
+        config.read_text().replace("format_version = 1", "format_version = 99")
+    )
+
+    results = [
+        run_cli(tmp_path, *args) for args in (["list"], ["validate"], ["tag", "list"])
+    ]
+
+    assert all(result.exit_code == 1 for result in results)
+    assert all("error[E_FORMAT_TOO_NEW]" in result.stderr for result in results)
+    assert all("hint: upgrade promptverse" in result.stderr for result in results)
+
+
+def test_the_config_option_and_the_environment_variable_pick_a_config(
+    tmp_path: Path,
+) -> None:
+    """--config wins over a search, and PROMPTVERSE_CONFIG does the same."""
+    run_the_worked_example(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    runner = CliRunner()
+
+    with_option = runner.invoke(
+        main,
+        ["list", "--config", str(tmp_path / "prompts.toml")],
+        obj=make_environment(elsewhere),
+    )
+    env = make_environment(
+        elsewhere, {"PROMPTVERSE_CONFIG": str(tmp_path / "prompts.toml")}
+    )
+    with_variable = runner.invoke(main, ["list"], obj=env)
+
+    assert with_option.exit_code == with_variable.exit_code == 0
+    assert "user_onboarding" in with_option.stdout
+    assert with_option.stdout == with_variable.stdout
