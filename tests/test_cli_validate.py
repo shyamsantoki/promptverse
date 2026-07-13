@@ -6,6 +6,7 @@ from pathlib import Path
 from builders import (
     FIRST,
     SECOND,
+    bot_file,
     make_project,
     make_version,
     run_cli,
@@ -155,3 +156,75 @@ def test_validate_on_a_project_with_no_prompts_passes(tmp_path: Path) -> None:
     result = run_cli(make_project(tmp_path), "validate")
 
     assert (result.exit_code, result.stdout) == (0, "No problems found.\n")
+
+
+def test_validate_warns_about_an_unknown_key_in_the_config_file(tmp_path: Path) -> None:
+    """Unknown keys are kept and reported against the config file."""
+    project = setup_bot(tmp_path, sealed_chain(), active=SECOND)
+    config = project / "prompts.toml"
+    config.write_text(config.read_text() + 'colour = "red"\n')
+
+    result = run_cli(project, "validate", "--json")
+
+    assert json.loads(result.stdout)["problems"] == [
+        {
+            "prompt": None,
+            "code": "W_UNKNOWN_KEY",
+            "severity": "warning",
+            "path": "prompts.toml",
+            "message": "unknown key 'colour'",
+        }
+    ]
+
+
+def test_validate_reports_damaged_files_without_stopping(tmp_path: Path) -> None:
+    """Broken front matter, a stray file and a leftover are all in one report."""
+    project = setup_bot(tmp_path, sealed_chain(), active=SECOND)
+    directory = project / "prompts" / "bot"
+    (directory / "20251210T000000Z.md").write_text("no front matter")
+    (directory / "notes.txt").write_text("x")
+    (directory / ".promptverse-tmp-0001").write_text("x")
+    (directory / "VERSION").write_bytes(b"\xff\xfe")
+
+    result = run_cli(project, "validate", "--json")
+    codes = {problem["code"] for problem in json.loads(result.stdout)["problems"]}
+
+    assert result.exit_code == 1
+    assert {"E_FRONTMATTER", "W_STRAY_FILE", "W_STALE_TEMP", "W_NO_ACTIVE"} <= codes
+
+
+def test_validate_catches_a_missing_active_version_file(tmp_path: Path) -> None:
+    """The pointer, the tag and the changelog each notice it."""
+    project = setup_bot(tmp_path, sealed_chain(), active=SECOND, tags={"prod": SECOND})
+    (project / "prompts" / "bot" / f"{SECOND}.md").unlink()
+
+    result = run_cli(project, "validate")
+
+    assert result.exit_code == 1
+    assert "error[E_ACTIVE_MISSING]" in result.stdout
+    assert "error[E_TAG_MISSING]" in result.stdout
+    assert "warning[W_CHANGELOG_STALE]" in result.stdout
+
+
+def test_a_prompt_that_was_tampered_with_is_repaired_by_seal_force(
+    tmp_path: Path,
+) -> None:
+    """Acceptance criterion 10 end to end: validate fails, seal --force repairs it."""
+    project = setup_bot(tmp_path, sealed_chain(), active=SECOND)
+    path = project / "prompts" / "bot" / f"{FIRST}.md"
+    path.write_text(path.read_text().replace("One", "Hacked"))
+
+    before = run_cli(project, "validate")
+    repair = run_cli(project, "seal", "--version", FIRST, "--name", "bot", "--force")
+    after = run_cli(project, "validate")
+
+    assert (before.exit_code, repair.exit_code, after.exit_code) == (1, 0, 0)
+    assert "Hacked" in bot_file(project, f"{FIRST}.md")
+
+
+def test_validate_without_a_project_suggests_init(tmp_path: Path) -> None:
+    """E_NO_CONFIG."""
+    result = run_cli(tmp_path, "validate")
+
+    assert result.exit_code == 1
+    assert "error[E_NO_CONFIG]" in result.stderr
