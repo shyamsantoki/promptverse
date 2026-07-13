@@ -33,9 +33,9 @@ from promptverse.render import (
     render_diff,
     render_heads,
     render_list,
-    render_log,
     render_table,
     render_tag_list,
+    render_tree,
     summarize,
     tag_list_to_json,
     tree_order,
@@ -147,13 +147,13 @@ def test_tree_order_handles_a_very_long_chain_without_recursion() -> None:
     assert len(tree_order(build_graph(versions), UNICODE_GLYPHS)) == 3000
 
 
-def test_render_log_aligns_the_status_column_across_the_tree() -> None:
+def test_render_tree_aligns_the_status_column_across_the_tree() -> None:
     """The header comes first, then each version with its status in one column."""
     state = make_state(*forked_tree(), active=SECOND)
     branch, last, pipe = UNICODE_GLYPHS.branch, UNICODE_GLYPHS.last, UNICODE_GLYPHS.pipe
     sealed = "sealed 2025-12-04 16:30 UTC"
 
-    assert render_log(state) == "\n".join(
+    assert render_tree(state) == "\n".join(
         [
             f"onboarding   active: {SECOND}",
             "",
@@ -165,46 +165,48 @@ def test_render_log_aligns_the_status_column_across_the_tree() -> None:
     )
 
 
-def test_render_log_says_how_to_activate_when_nothing_is_active() -> None:
+def test_render_tree_says_how_to_activate_when_nothing_is_active() -> None:
     """The header explains what to run."""
     state = make_state(make_version(FIRST, None))
 
     assert (
-        render_log(state).splitlines()[0]
+        render_tree(state).splitlines()[0]
         == "onboarding   active: none (run: prompt upgrade)"
     )
 
 
-def test_render_log_is_only_the_header_for_a_prompt_without_versions() -> None:
+def test_render_tree_is_only_the_header_for_a_prompt_without_versions() -> None:
     """There is nothing to draw."""
-    assert render_log(make_state()) == "onboarding   active: none (run: prompt upgrade)"
+    assert (
+        render_tree(make_state()) == "onboarding   active: none (run: prompt upgrade)"
+    )
 
 
-def test_render_log_shows_sealed_times_in_the_given_zone() -> None:
+def test_render_tree_shows_sealed_times_in_the_given_zone() -> None:
     """The status column follows the zone, here UTC+01:00."""
     state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
 
-    rows = render_log(state, zone=timezone(timedelta(hours=1))).splitlines()
+    rows = render_tree(state, zone=timezone(timedelta(hours=1))).splitlines()
 
     assert "sealed 2025-12-04 17:30 +01:00" in rows[2]
 
 
-def test_render_log_can_draw_with_ascii_glyphs() -> None:
+def test_render_tree_can_draw_with_ascii_glyphs() -> None:
     """The ASCII set replaces the box characters."""
     state = make_state(*forked_tree(), active=SECOND)
 
-    rows = render_log(state, glyphs=ASCII_GLYPHS).splitlines()
+    rows = render_tree(state, glyphs=ASCII_GLYPHS).splitlines()
 
     assert [row[:4] for row in rows[3:]] == ["+-- ", "|   ", "+-- "]
 
 
-def test_render_log_marks_heads_tags_and_the_active_version() -> None:
+def test_render_tree_marks_heads_tags_and_the_active_version() -> None:
     """Each marker sits after the status, in the order head, tag, active."""
     state = make_state(
         *forked_tree(), active=SECOND, tags={"prod": SECOND, "stale": FOURTH}
     )
 
-    rows = render_log(state).splitlines()[2:]
+    rows = render_tree(state).splitlines()[2:]
 
     assert rows[0].endswith("sealed 2025-12-04 16:30 UTC")
     assert rows[1].endswith("sealed 2025-12-04 16:30 UTC  (tag: prod) \u25c0 active")
@@ -212,40 +214,40 @@ def test_render_log_marks_heads_tags_and_the_active_version() -> None:
     assert rows[3].endswith("sealed 2025-12-04 16:30 UTC  (head) (tag: stale)")
 
 
-def test_render_log_lists_several_tags_of_one_version_in_alphabetical_order() -> None:
+def test_render_tree_lists_several_tags_of_one_version_in_alphabetical_order() -> None:
     """Tags are joined with a comma and sorted."""
     state = make_state(
         make_version(FIRST, None, sealed=True), tags={"zeta": FIRST, "alpha": FIRST}
     )
 
-    assert render_log(state).splitlines()[2].endswith("(head) (tag: alpha, zeta)")
+    assert render_tree(state).splitlines()[2].endswith("(head) (tag: alpha, zeta)")
 
 
-def test_render_log_marks_the_active_version_with_the_ascii_arrow() -> None:
+def test_render_tree_marks_the_active_version_with_the_ascii_arrow() -> None:
     """The ASCII glyph set has its own marker."""
     state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
 
     assert (
-        render_log(state, glyphs=ASCII_GLYPHS)
+        render_tree(state, glyphs=ASCII_GLYPHS)
         .splitlines()[2]
         .endswith("(head) <- active")
     )
 
 
-def test_render_log_marks_every_head_of_a_forked_tree() -> None:
+def test_render_tree_marks_every_head_of_a_forked_tree() -> None:
     """Both branch tips are heads, and inner versions are not."""
     state = make_state(*forked_tree())
 
-    marked = [row for row in render_log(state).splitlines()[2:] if "(head)" in row]
+    marked = [row for row in render_tree(state).splitlines()[2:] if "(head)" in row]
 
     assert [THIRD in row or FOURTH in row for row in marked] == [True, True]
 
 
-def test_render_log_long_adds_the_creation_time_and_the_file_path() -> None:
+def test_render_tree_long_adds_the_creation_time_and_the_file_path() -> None:
     """--long appends the time from the ID and the path of the version file."""
     state = make_state(make_version(FIRST, None, sealed=True), active=FIRST)
 
-    row = render_log(state, long=True, base=Path("/project/prompts")).splitlines()[2]
+    row = render_tree(state, long=True, base=Path("/project/prompts")).splitlines()[2]
 
     created = "created 2025-11-30 19:02 UTC"
     assert row.endswith(
@@ -253,29 +255,29 @@ def test_render_log_long_adds_the_creation_time_and_the_file_path() -> None:
     )
 
 
-def test_render_log_long_shows_the_creation_time_in_the_given_zone() -> None:
+def test_render_tree_long_shows_the_creation_time_in_the_given_zone() -> None:
     """The zone applies to the creation time as well as the sealed time."""
     state = make_state(make_version(FIRST, None, sealed=True))
 
-    row = render_log(state, timezone(timedelta(hours=1)), long=True).splitlines()[2]
+    row = render_tree(state, timezone(timedelta(hours=1)), long=True).splitlines()[2]
 
     assert "created 2025-11-30 20:02 +01:00" in row
 
 
-def test_render_log_long_uses_the_prompts_folder_as_the_default_base() -> None:
+def test_render_tree_long_uses_the_prompts_folder_as_the_default_base() -> None:
     """Without a base, paths start at the prompt directory name."""
     state = make_state(make_version(FIRST, None))
 
     assert (
-        render_log(state, long=True).splitlines()[2].endswith(f"onboarding/{FIRST}.md")
+        render_tree(state, long=True).splitlines()[2].endswith(f"onboarding/{FIRST}.md")
     )
 
 
-def test_render_log_without_long_has_no_details() -> None:
+def test_render_tree_without_long_has_no_details() -> None:
     """The default output stays short."""
     state = make_state(make_version(FIRST, None))
 
-    assert "created" not in render_log(state)
+    assert "created" not in render_tree(state)
 
 
 @pytest.mark.parametrize("encoding", ["utf-8", "UTF-8", "utf8", "UTF8", "Utf_8"])

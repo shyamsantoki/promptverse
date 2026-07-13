@@ -208,7 +208,7 @@ def _details(
     return [f"created {format_id_time(version_id, zone)}", show_path(path, base)]
 
 
-def render_log(
+def render_tree(
     state: PromptState,
     zone: tzinfo | None = None,
     glyphs: Glyphs = UNICODE_GLYPHS,

@@ -20,7 +20,7 @@ from promptverse.render import (
     render_diff,
     render_heads,
     render_list,
-    render_log,
+    render_tree,
     summarize,
     versions_differ,
 )
@@ -185,7 +185,7 @@ def log_command(
         return
     glyphs = choose_glyphs(ascii_only, env.stdout_encoding)
     click.echo(
-        render_log(state, zone_for(env, local), glyphs, long=long, base=project.root)
+        render_tree(state, zone_for(env, local), glyphs, long=long, base=project.root)
     )
 
 
