@@ -10,6 +10,7 @@ from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
 from promptverse.graph import Graph, build_graph, children, heads
+from promptverse.graphlog import layout
 from promptverse.ids import parse_id
 from promptverse.model import Version
 from promptverse.plan import show_path
@@ -251,6 +252,97 @@ def render_tree(
             cells.extend(_details(state, version_id, zone, base or state.path.parent))
         rows.append("  ".join(cells))
     return "\n".join([header, "", *rows])
+
+
+def _decorations(state: PromptState, version_id: str, head_ids: set[str]) -> str:
+    """Build the decoration after a version's ID in the graph log.
+
+    Args:
+        state: The prompt as read from disk.
+        version_id: The version the row is for.
+        head_ids: The IDs of every branch tip.
+
+    Returns:
+        `` (active, head, tag: a, tag: b)`` with a leading space, listing the
+        markers that apply in that order, or an empty string if none do.
+    """
+    marks = []
+    if version_id == state.active:
+        marks.append("active")
+    if version_id in head_ids:
+        marks.append("head")
+    marks += [
+        f"tag: {tag}"
+        for tag in sorted(
+            tag for tag, target in state.tags.items() if target == version_id
+        )
+    ]
+    return f" ({', '.join(marks)})" if marks else ""
+
+
+def render_graph(
+    state: PromptState,
+    zone: tzinfo | None = None,
+    *,
+    long: bool = False,
+    base: Path | None = None,
+) -> str:
+    """Draw the versions of a prompt as a git style graph, newest first.
+
+    Args:
+        state: The prompt as read from disk.
+        zone: The zone to show times in, or None for UTC.
+        long: Whether to add each version's state, creation time and file path.
+        base: The folder paths are shown relative to. Defaults to the folder that
+            holds the prompt directories.
+
+    Returns:
+        A header line, a blank line, then the rails with one line per version:
+        ``<id> (markers) [<type>] <message>``. Join lines carry rails only.
+    """
+    active = state.active or NO_ACTIVE_TEXT
+    header = f"{state.name}   active: {active}"
+    graph = build_graph(state.versions.values())
+    rows = layout(graph)
+    if not rows:
+        return header
+    head_ids = set(heads(graph))
+    width = max(len(row.rails) for row in rows)
+    labels = {}
+    for row in rows:
+        if row.version_id:
+            text = _graph_label(state, row.version_id, head_ids)
+            labels[row.version_id] = f"{row.rails.ljust(width)}  {text}"
+    pad = max(len(label) for label in labels.values())
+    lines = []
+    for row in rows:
+        if row.version_id is None:
+            lines.append(row.rails)
+            continue
+        cells = [labels[row.version_id].ljust(pad)]
+        if long:
+            cells.append(_status(state.versions[row.version_id], zone))
+            cells.extend(
+                _details(state, row.version_id, zone, base or state.path.parent)
+            )
+        lines.append("  ".join(cells).rstrip())
+    return "\n".join([header, "", *lines])
+
+
+def _graph_label(state: PromptState, version_id: str, head_ids: set[str]) -> str:
+    """Write the part of a graph row that names a version.
+
+    Args:
+        state: The prompt as read from disk.
+        version_id: The version the row is for.
+        head_ids: The IDs of every branch tip.
+
+    Returns:
+        ``<id> (markers) [<type>] <message>``.
+    """
+    version = state.versions[version_id]
+    marks = _decorations(state, version_id, head_ids)
+    return f"{version_id}{marks} [{version.type}] {version.message}"
 
 
 def log_to_json(state: PromptState) -> dict[str, object]:
