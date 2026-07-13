@@ -123,3 +123,79 @@ def join_line(rails: list[str | None], keep: int, merging: int) -> str:
             cells[position] = CROSS
     cells[2 * merging - 1] = MERGE
     return "".join(cells).rstrip()
+
+
+def _column_for(rails: list[str | None], version_id: str) -> int:
+    """Find the column a version is drawn in, opening one for a new tip.
+
+    Args:
+        rails: What each column waits for. A new tip takes the leftmost free column
+            or a new one, and the column is marked as waiting for the tip itself.
+        version_id: The version about to be drawn.
+
+    Returns:
+        The column index.
+    """
+    if version_id in rails:
+        return rails.index(version_id)
+    if None in rails:
+        column = rails.index(None)
+        rails[column] = version_id
+        return column
+    rails.append(version_id)
+    return len(rails) - 1
+
+
+def _twin_column(rails: list[str | None], column: int) -> int | None:
+    """Find another column that waits for the same parent as the given one.
+
+    Args:
+        rails: What each column waits for.
+        column: A column whose parent is being looked for elsewhere.
+
+    Returns:
+        The other column, or None if the parent has no other rail. Rails join as
+        soon as they meet, so there is never more than one.
+    """
+    parent = rails[column]
+    if parent is None:
+        return None
+    return next(
+        (
+            index
+            for index, waiting in enumerate(rails)
+            if waiting == parent and index != column
+        ),
+        None,
+    )
+
+
+def layout(graph: Graph) -> list[GraphRow]:
+    """Lay out the graph newest first, with a rail for every open branch.
+
+    Every column waits for one version, the parent of the last version drawn in it.
+    A version that no rail waits for is a tip and opens a column. When a version's
+    parent is already awaited by another column, the right one of the two joins the
+    left one in a line of its own, so a fork never needs more than one rail.
+
+    Args:
+        graph: The versions of one prompt.
+
+    Returns:
+        Version lines and join lines, from the newest version to the root.
+    """
+    rails: list[str | None] = []
+    rows: list[GraphRow] = []
+    for version_id in newest_first(graph):
+        column = _column_for(rails, version_id)
+        rows.append(GraphRow(node_line(rails, column), version_id))
+        parent = graph.versions[version_id].parent
+        rails[column] = parent if parent in graph.versions else None
+        twin = _twin_column(rails, column)
+        if twin is not None:
+            keep, merging = sorted((column, twin))
+            rows.append(GraphRow(join_line(rails, keep, merging), None))
+            rails[merging] = None
+        while rails and rails[-1] is None:
+            rails.pop()
+    return rows
