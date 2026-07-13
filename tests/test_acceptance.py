@@ -4,6 +4,7 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 from builders import make_environment, run_cli
 from click.testing import CliRunner
 
@@ -184,3 +185,34 @@ def test_the_config_option_and_the_environment_variable_pick_a_config(
     assert with_option.exit_code == with_variable.exit_code == 0
     assert "user_onboarding" in with_option.stdout
     assert with_option.stdout == with_variable.stdout
+
+
+@pytest.mark.parametrize(
+    "args", [["upgrade"], ["update", "-m", "x"], ["log"], ["delete"]]
+)
+def test_commands_that_need_a_prompt_ask_for_the_name_when_scripted(
+    tmp_path: Path, args: list[str]
+) -> None:
+    """Acceptance criterion 22: no --name without a terminal is E_NAME_REQUIRED."""
+    run_the_worked_example(tmp_path)
+
+    result = run_cli(tmp_path, *args)
+
+    assert result.exit_code == 1
+    assert "error[E_NAME_REQUIRED]" in result.stderr
+    assert "hint: prompts: user_onboarding" in result.stderr
+
+
+def test_a_path_like_name_or_version_never_reaches_the_disk(tmp_path: Path) -> None:
+    """Acceptance criterion 21: --name ../x and --version ../../x are rejected."""
+    run_the_worked_example(tmp_path)
+    before = sorted(path.name for path in tmp_path.rglob("*"))
+
+    bad_name = run_cli(tmp_path, "log", "--name", "../x")
+    bad_version = run_cli(
+        tmp_path, "seal", "--name", "user_onboarding", "--version", "../../x"
+    )
+
+    assert "error[E_BAD_NAME]" in bad_name.stderr
+    assert "error[E_VERSION_NOT_FOUND]" in bad_version.stderr
+    assert sorted(path.name for path in tmp_path.rglob("*")) == before
