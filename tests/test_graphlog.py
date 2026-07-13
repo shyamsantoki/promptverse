@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from builders import make_version
 
 from promptverse.graph import build_graph
-from promptverse.graphlog import newest_first
+from promptverse.graphlog import join_line, newest_first, node_line
 from promptverse.ids import format_id
 
 A = "20250101T000000Z"
@@ -72,3 +73,38 @@ def test_a_very_long_chain_is_listed_without_recursion() -> None:
     ]
 
     assert newest_first(build_graph(versions)) == ids[::-1]
+
+
+@pytest.mark.parametrize(
+    ("rails", "column", "expected"),
+    [
+        ([A], 0, "*"),
+        ([A, B], 0, "* |"),
+        ([A, B], 1, "| *"),
+        ([A, None, B], 2, "|   *"),
+        ([None, B], 1, "  *"),
+    ],
+)
+def test_a_node_line_has_a_rail_in_every_other_busy_column(
+    rails: list[str | None], column: int, expected: str
+) -> None:
+    """Free columns are blank and trailing spaces are cut."""
+    assert node_line(rails, column) == expected
+
+
+@pytest.mark.parametrize(
+    ("rails", "keep", "merging", "expected"),
+    [
+        ([A, A], 0, 1, "|/"),
+        ([A, B, A], 0, 2, "|_|/"),
+        ([B, A, A], 1, 2, "| |/"),
+        ([A, B, C, A], 0, 3, "|_|_|/"),
+        ([A, None, A], 0, 2, "|__/"),
+        ([A, A, B], 0, 1, "|/  |"),
+    ],
+)
+def test_a_join_line_carries_the_right_rail_under_the_ones_it_crosses(
+    rails: list[str | None], keep: int, merging: int, expected: str
+) -> None:
+    """The slash comes right before the merging column, other rails stay."""
+    assert join_line(rails, keep, merging) == expected
