@@ -6,13 +6,15 @@ import pytest
 from builders import make_version
 
 from promptverse.graph import build_graph
-from promptverse.graphlog import join_line, newest_first, node_line
+from promptverse.graphlog import join_line, layout, newest_first, node_line
 from promptverse.ids import format_id
+from promptverse.model import Version
 
 A = "20250101T000000Z"
 B = "20250102T000000Z"
 C = "20250103T000000Z"
 D = "20250104T000000Z"
+E = "20250105T000000Z"
 
 
 def test_a_chain_is_listed_newest_first() -> None:
@@ -108,3 +110,77 @@ def test_a_join_line_carries_the_right_rail_under_the_ones_it_crosses(
 ) -> None:
     """The slash comes right before the merging column, other rails stay."""
     assert join_line(rails, keep, merging) == expected
+
+
+def drawn(*versions: Version) -> list[tuple[str, str | None]]:
+    """Lay out some versions and return each line's rails and version."""
+    return [(row.rails, row.version_id) for row in layout(build_graph(versions))]
+
+
+def test_a_chain_stays_in_one_column() -> None:
+    """No matter how long, a line of versions is a single rail."""
+    rows = drawn(make_version(A, None), make_version(B, A), make_version(C, B))
+
+    assert rows == [("*", C), ("*", B), ("*", A)]
+
+
+def test_a_fork_opens_a_rail_and_closes_it_where_the_branches_meet() -> None:
+    """The side branch gets a second column, and it joins before the root."""
+    rows = drawn(
+        make_version(A, None),
+        make_version(B, A),
+        make_version(C, A),
+        make_version(D, B),
+    )
+
+    assert rows == [("*", D), ("| *", C), ("* |", B), ("|/", None), ("*", A)]
+
+
+def test_every_extra_sibling_joins_the_rail_of_the_root_in_its_own_line() -> None:
+    """Three heads under one root reuse the second column each time."""
+    rows = drawn(
+        make_version(A, None),
+        make_version(B, A),
+        make_version(C, A),
+        make_version(D, A),
+    )
+
+    assert rows == [
+        ("*", D),
+        ("| *", C),
+        ("|/", None),
+        ("| *", B),
+        ("|/", None),
+        ("*", A),
+    ]
+
+
+def test_a_join_passes_under_the_rail_it_crosses() -> None:
+    """The third column joins the first one, with the middle rail kept."""
+    rows = drawn(
+        make_version(A, None),
+        make_version(B, A),
+        make_version(C, A),
+        make_version(D, B),
+        make_version(E, A),
+    )
+
+    assert rows == [
+        ("*", E),
+        ("| *", D),
+        ("| | *", C),
+        ("|_|/", None),
+        ("| *", B),
+        ("|/", None),
+        ("*", A),
+    ]
+
+
+def test_an_orphan_is_drawn_as_its_own_top() -> None:
+    """A missing parent closes the rail at once."""
+    assert drawn(make_version(A, None), make_version(C, B)) == [("*", C), ("*", A)]
+
+
+def test_nothing_is_drawn_for_an_empty_prompt() -> None:
+    """No versions, no lines."""
+    assert layout(build_graph([])) == []
