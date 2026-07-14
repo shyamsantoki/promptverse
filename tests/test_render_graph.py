@@ -1,5 +1,8 @@
 """Tests for the git style graph of the log."""
 
+from datetime import timedelta, timezone
+from pathlib import Path
+
 from builders import FIRST, SECOND, THIRD, make_state, make_version
 
 from promptverse.model import Version
@@ -70,3 +73,32 @@ def test_a_prompt_without_versions_is_only_the_header() -> None:
     assert (
         render_graph(make_state()) == "onboarding   active: none (run: prompt upgrade)"
     )
+
+
+def test_long_adds_the_state_the_creation_time_and_the_file_path() -> None:
+    """A sealed version shows its seal time, a draft just says draft."""
+    state = make_state(*forked_tree(), active=SECOND)
+
+    rows = render_graph(state, long=True, base=Path("/project/prompts")).splitlines()
+
+    assert rows[2].endswith(
+        f"{SEALED}  created 2025-12-03 09:00 UTC  onboarding/{FOURTH}.md"
+    )
+    assert "draft  created 2025-12-02 14:00 UTC" in rows[3]
+    assert rows[-1].endswith(f"onboarding/{FIRST}.md")
+
+
+def test_long_leaves_the_join_lines_alone() -> None:
+    """A join carries rails only, whatever is added to the version lines."""
+    state = make_state(*forked_tree(), active=SECOND)
+
+    assert "|/" in render_graph(state, long=True).splitlines()
+
+
+def test_long_shows_the_creation_time_in_the_given_zone() -> None:
+    """The zone applies to the created time as well."""
+    state = make_state(make_version(FIRST, None, sealed=True))
+
+    row = render_graph(state, timezone(timedelta(hours=1)), long=True).splitlines()[2]
+
+    assert "created 2025-11-30 20:02 +01:00" in row
