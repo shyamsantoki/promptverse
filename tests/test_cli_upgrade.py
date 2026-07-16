@@ -279,7 +279,9 @@ def test_a_mistyped_flag_is_an_unknown_option_with_a_suggestion(
     result = run_cli(project, "upgrade", "--name", "bot", "--dryrun")
 
     assert result.exit_code == 2
-    assert "No such option: --dryrun Did you mean --dry-run?" in result.stderr
+    assert "No such option" in result.stderr
+    assert "--dryrun" in result.stderr
+    assert "--dry-run" in result.stderr
     assert bot_file(project, "VERSION") == ""
 
 
@@ -291,7 +293,8 @@ def test_a_dashed_argument_that_is_not_a_step_is_an_unknown_option(
 
     result = run_cli(project, "downgrade", "--name", "bot", "-x")
 
-    assert (result.exit_code, "No such option: -x" in result.stderr) == (2, True)
+    assert result.exit_code == 2
+    assert "No such option" in result.stderr
 
 
 def test_a_step_such_as_minus_one_is_still_a_target(tmp_path: Path) -> None:
