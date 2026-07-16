@@ -91,7 +91,8 @@ def test_destroy_on_a_terminal_needs_the_exact_name_typed(
 
     assert (result.exit_code == 0) is removed
     assert bot_dir(project).exists() is not removed
-    assert "Type the prompt name (bot) to confirm" in result.stdout
+    assert "Type the prompt name (bot) to confirm: " in result.stdout
+    assert "[]" not in result.stdout
 
 
 def test_destroy_dry_run_prints_the_plan_and_removes_nothing(tmp_path: Path) -> None:

@@ -228,7 +228,11 @@ def confirm_by_name(
         )
     for line in details:
         click.echo(line, err=True)
-    typed = str(click.prompt(f"Type the prompt name ({name}) to confirm", default=""))
+    typed = str(
+        click.prompt(
+            f"Type the prompt name ({name}) to confirm", default="", show_default=False
+        )
+    )
     if typed != name:
         raise PromptverseError(
             ErrorCode.CONFIRMATION_REQUIRED,
