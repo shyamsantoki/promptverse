@@ -11,7 +11,9 @@ from promptverse.graph import build_graph, find_cycle, roots
 from promptverse.hashing import compute_hash, normalize_newlines
 from promptverse.placeholders import find_placeholders
 from promptverse.promptdoc import PromptInfo, parse_prompt_info
-from promptverse.store import PROMPT_FILE, PromptState
+from promptverse.store import PROMPT_FILE, VERSION_SUFFIX, PromptState
+
+CONFLICT_MARKER = "<<<<<<<"
 
 
 class Severity(StrEnum):
@@ -223,6 +225,22 @@ def check_tree(state: PromptState) -> list[Problem]:
     return problems
 
 
+def _unreadable_versions(state: PromptState) -> set[str]:
+    """List the versions whose file exists but could not be loaded.
+
+    Args:
+        state: The prompt as read from disk.
+
+    Returns:
+        Their IDs. Each one already has its own error in the report.
+    """
+    return {
+        item.file.removesuffix(VERSION_SUFFIX)
+        for item in state.errors
+        if item.file.endswith(VERSION_SUFFIX) and item.file != PROMPT_FILE
+    }
+
+
 def check_active(state: PromptState) -> list[Problem]:
     """Check the VERSION pointer.
 
@@ -230,8 +248,9 @@ def check_active(state: PromptState) -> list[Problem]:
         state: The prompt as read from disk.
 
     Returns:
-        A warning if nothing is active, an error if the pointer names a version
-        that does not exist, or an error if the active version is a draft.
+        A warning if nothing is active, an error if the pointer holds merge conflict
+        markers, names a version that does not exist or names a draft. A version
+        whose file failed to load is not reported again, its load error says why.
     """
     if state.active is None:
         return [
@@ -243,8 +262,17 @@ def check_active(state: PromptState) -> list[Problem]:
                 "no version is active, run: prompt upgrade",
             )
         ]
+    if CONFLICT_MARKER in state.active:
+        message = (
+            "it holds merge conflict markers, keep one version ID and remove the rest"
+        )
+        return [
+            _problem(state.name, ErrorCode.FIELD, Severity.ERROR, "VERSION", message)
+        ]
     active = state.versions.get(state.active)
     if active is None:
+        if state.active in _unreadable_versions(state):
+            return []
         message = f"it names {state.active}, which does not exist"
         return [
             _problem(
@@ -465,7 +493,8 @@ def _check_changelog(state: PromptState, text: str) -> list[Problem]:
 
     Returns:
         A warning if the markers are missing or repeated, or if the region differs
-        from what ``prompt sync`` would write.
+        from what ``prompt sync`` would write. The second check is skipped while a
+        version file cannot be loaded, because the expected text is not known.
     """
     updated = update_changelog(text, state.versions.values(), PROMPT_FILE)
     if updated is None:
@@ -479,7 +508,7 @@ def _check_changelog(state: PromptState, text: str) -> list[Problem]:
                 message,
             )
         ]
-    if updated != normalize_newlines(text):
+    if updated != normalize_newlines(text) and not _unreadable_versions(state):
         message = "the changelog is out of date, run: prompt sync"
         return [
             _problem(
