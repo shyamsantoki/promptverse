@@ -268,3 +268,38 @@ def test_upgrade_reports_a_prompt_that_does_not_exist(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "error[E_PROMPT_NOT_FOUND]: no prompt named 'other'" in result.stderr
     assert "hint: existing prompts: bot" in result.stderr
+
+
+def test_a_mistyped_flag_is_an_unknown_option_with_a_suggestion(
+    tmp_path: Path,
+) -> None:
+    """--dryrun is not read as a version, and the usage error names --dry-run."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "upgrade", "--name", "bot", "--dryrun")
+
+    assert result.exit_code == 2
+    assert "No such option: --dryrun Did you mean --dry-run?" in result.stderr
+    assert bot_file(project, "VERSION") == ""
+
+
+def test_a_dashed_argument_that_is_not_a_step_is_an_unknown_option(
+    tmp_path: Path,
+) -> None:
+    """Only -N is a target, so -x is refused as an option."""
+    project = setup_bot(tmp_path, [make_version(FIRST, None, body="Hello\n")])
+
+    result = run_cli(project, "downgrade", "--name", "bot", "-x")
+
+    assert (result.exit_code, "No such option: -x" in result.stderr) == (2, True)
+
+
+def test_a_step_such_as_minus_one_is_still_a_target(tmp_path: Path) -> None:
+    """The dash that made unknown options pass is kept for -N."""
+    project = setup_bot(
+        tmp_path, [make_version(FIRST, None, sealed=True)], active=FIRST
+    )
+
+    result = run_cli(project, "downgrade", "--name", "bot", "-1")
+
+    assert "error[E_AT_ROOT]" in result.stderr
