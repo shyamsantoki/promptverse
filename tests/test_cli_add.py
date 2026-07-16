@@ -117,6 +117,38 @@ def test_add_reads_the_body_from_a_file(tmp_path: Path) -> None:
     assert version_text.endswith("---\n\nFrom a file\nsecond line\n")
 
 
+def test_add_refuses_standard_input_that_is_not_utf8(tmp_path: Path) -> None:
+    """Invalid bytes are a usage error, as they are for a file."""
+    project = make_project(tmp_path)
+
+    result = CliRunner().invoke(
+        main,
+        ["add", "--name", "bad", "--from-file", "-"],
+        obj=make_environment(project),
+        input=b"\xff\xfe not utf-8",
+    )
+
+    assert result.exit_code == 2
+    assert "standard input is not UTF-8" in result.stderr
+    assert not (project / "prompts" / "bad").exists()
+
+
+def test_add_drops_a_byte_order_mark_from_standard_input(tmp_path: Path) -> None:
+    """The same rule as a file, which is read with utf-8-sig."""
+    project = make_project(tmp_path)
+
+    result = CliRunner().invoke(
+        main,
+        ["add", "--name", "bom", "--from-file", "-"],
+        obj=make_environment(project),
+        input=b"\xef\xbb\xbfhello\n",
+    )
+
+    assert result.exit_code == 0
+    state = read_prompt(project / "prompts", "bom")
+    assert [version.body for version in state.versions.values()] == ["hello\n"]
+
+
 def test_add_reads_the_body_from_standard_input_with_a_dash(tmp_path: Path) -> None:
     """--from-file - reads stdin, and asks no questions even on a terminal."""
     project = make_project(tmp_path)
