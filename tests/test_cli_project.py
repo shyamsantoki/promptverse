@@ -55,6 +55,29 @@ def test_load_project_honors_the_environment_variable(tmp_path: Path) -> None:
     assert load_project(env, None).prompts_dir == tmp_path / "c"
 
 
+def test_load_project_refuses_a_dir_that_is_a_file(tmp_path: Path) -> None:
+    """E_FIELD, instead of an empty project that fails at the first write."""
+    (tmp_path / "prompts.toml").write_text(render_config("notes"))
+    (tmp_path / "notes").write_text("not a folder\n")
+
+    with pytest.raises(PromptverseError) as caught:
+        load_project(make_environment(tmp_path), None)
+
+    assert caught.value.code is ErrorCode.FIELD
+    assert caught.value.message == (
+        "prompts.toml: key 'dir' names a file, not a folder"
+    )
+
+
+def test_load_project_accepts_a_dir_that_does_not_exist_yet(tmp_path: Path) -> None:
+    """The folder is created on the first add, so a missing one is fine."""
+    (tmp_path / "prompts.toml").write_text(render_config("later"))
+
+    assert load_project(make_environment(tmp_path), None).prompts_dir == (
+        tmp_path / "later"
+    )
+
+
 def test_load_project_fails_with_a_hint_to_run_init_when_nothing_is_found(
     tmp_path: Path,
 ) -> None:
