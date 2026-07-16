@@ -283,12 +283,35 @@ def _finish(journal: _Journal) -> None:
             logger.warning("could not remove backup %s: %s", backup, err)
 
 
-def _write_failed(cause: OSError, failures: list[str]) -> PromptverseError:
+def _describe_failure(cause: OSError, prompts_dir: Path) -> str:
+    """Say why a write failed without naming the temporary file it was writing.
+
+    Args:
+        cause: The error that stopped the apply.
+        prompts_dir: The prompts directory, which the folder is shown relative to.
+
+    Returns:
+        The reason such as ``Permission denied``, followed by ``in <folder>`` when
+        the error names a file. Without a reason from the system, the error text.
+    """
+    reason = cause.strerror or str(cause)
+    if cause.filename is None:
+        return reason
+    folder = Path(str(cause.filename)).parent
+    if folder.is_relative_to(prompts_dir.parent):
+        folder = folder.relative_to(prompts_dir.parent)
+    return f"{reason} in {folder}"
+
+
+def _write_failed(
+    cause: OSError, failures: list[str], prompts_dir: Path
+) -> PromptverseError:
     """Build the error for an apply that was rolled back.
 
     Args:
         cause: The error that stopped the apply.
         failures: What could not be restored, empty if everything was.
+        prompts_dir: The prompts directory.
 
     Returns:
         An ``E_WRITE_FAILED`` error ready to be raised.
@@ -300,9 +323,8 @@ def _write_failed(cause: OSError, failures: list[str]) -> PromptverseError:
             f"restoring failed: {'; '.join(failures)}",
             f"files named {BACKUP_PREFIX}* hold the originals",
         ]
-    return PromptverseError(
-        ErrorCode.WRITE_FAILED, f"could not apply the changes: {cause}", hints
-    )
+    message = f"could not apply the changes: {_describe_failure(cause, prompts_dir)}"
+    return PromptverseError(ErrorCode.WRITE_FAILED, message, hints)
 
 
 def apply_plan(
@@ -336,7 +358,7 @@ def apply_plan(
         for operation, temp in zip(plan.operations, staged, strict=True):
             _execute(operation, temp, journal)
     except OSError as err:
-        raise _write_failed(err, _rollback(journal)) from err
+        raise _write_failed(err, _rollback(journal), prompts_dir) from err
     except BaseException:
         _rollback(journal)
         raise
