@@ -259,6 +259,34 @@ def test_check_active_reports_a_pointer_to_a_missing_version() -> None:
     assert problems[0].message == f"it names {SECOND}, which does not exist"
 
 
+def test_check_active_does_not_repeat_an_error_for_a_version_that_failed_to_load() -> (
+    None
+):
+    """The file exists, so its own load error is the only one to show."""
+    error = PromptverseError(ErrorCode.FIELD, f"{SECOND}.md: missing field: message")
+    state = make_state(
+        make_version(FIRST, None, sealed=True),
+        active=SECOND,
+        errors=[LoadProblem(f"{SECOND}.md", error)],
+    )
+
+    assert check_active(state) == []
+
+
+def test_check_active_names_merge_conflict_markers_in_version() -> None:
+    """After a conflicted merge the message says what to do about the file."""
+    conflict = f"<<<<<<< ours\n{FIRST}\n=======\n{SECOND}\n>>>>>>> theirs"
+    state = make_state(make_version(FIRST, None, sealed=True), active=conflict)
+
+    problems = check_active(state)
+
+    assert codes(problems) == ["E_FIELD"]
+    assert problems[0].path == "onboarding/VERSION"
+    assert problems[0].message == (
+        "it holds merge conflict markers, keep one version ID and remove the rest"
+    )
+
+
 def test_check_active_reports_a_pointer_to_a_draft() -> None:
     """A draft can never be active."""
     problems = check_active(make_state(make_version(FIRST, None), active=FIRST))
@@ -527,6 +555,18 @@ def test_check_prompt_md_warns_when_the_changelog_is_out_of_date() -> None:
         (WarningCode.CHANGELOG_STALE, Severity.WARNING, "onboarding/PROMPT.md")
     ]
     assert problems[0].message == "the changelog is out of date, run: prompt sync"
+
+
+def test_check_prompt_md_skips_the_stale_check_while_a_version_cannot_load() -> None:
+    """The expected changelog is unknown, so a stale warning would only be noise."""
+    error = PromptverseError(ErrorCode.FIELD, f"{SECOND}.md: missing field: message")
+    state = make_state(
+        make_version(FIRST, None),
+        prompt_md=prompt_md(region="old line\n"),
+        errors=[LoadProblem(f"{SECOND}.md", error)],
+    )
+
+    assert check_prompt_md(state) == []
 
 
 @pytest.mark.parametrize(
