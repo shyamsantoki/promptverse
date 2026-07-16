@@ -10,6 +10,7 @@ from promptverse import apply as apply_module
 from promptverse.apply import apply_plan, default_rename
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.plan import DeleteDir, DeleteFile, MakeDir, Plan, RenameDir, WriteFile
+from promptverse.store import TEMP_PREFIX
 
 
 class CountingToken:
@@ -366,3 +367,24 @@ def test_apply_plan_removes_the_directories_it_made_when_a_later_step_fails(
         )
 
     assert snapshot(tmp_path) == {}
+
+
+def test_a_system_error_names_the_reason_and_the_folder_not_the_temp_file(
+    tmp_path: Path,
+) -> None:
+    """The message points at the folder that could not be written."""
+    build_tree(tmp_path)
+    temp_file = tmp_path / "bot" / f"{TEMP_PREFIX}abc"
+    denied = OSError(13, "Permission denied", str(temp_file))
+
+    with pytest.raises(PromptverseError) as caught:
+        apply_plan(
+            mixed_plan(tmp_path),
+            tmp_path,
+            rename=FailingRename({1}, denied),
+            token=CountingToken(),
+        )
+
+    assert caught.value.message == (
+        f"could not apply the changes: Permission denied in {tmp_path.name}/bot"
+    )
