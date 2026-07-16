@@ -59,6 +59,8 @@ def test_delete_a_root_with_one_child_promotes_the_child(tmp_path: Path) -> None
 
     assert result.exit_code == 0
     assert "parent: ROOT\n" in bot_file(project, f"{SECOND}.md")
+    assert "type: initial\n" in bot_file(project, f"{SECOND}.md")
+    assert "[initial]" in bot_file(project, "PROMPT.md")
     assert bot_file(project, "VERSION") == f"{SECOND}\n"
 
 
