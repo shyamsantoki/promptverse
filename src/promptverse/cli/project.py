@@ -5,7 +5,7 @@ from pathlib import Path
 import click
 
 from promptverse.cli.env import Environment, is_interactive
-from promptverse.config import Config, find_config, load_config
+from promptverse.config import Config, config_label, find_config, load_config
 from promptverse.errors import ErrorCode, PromptverseError
 from promptverse.store import PromptState, list_prompt_names, read_prompt
 
@@ -24,9 +24,17 @@ def load_project(env: Environment, config: Path | None) -> Config:
         The validated project settings.
 
     Raises:
-        PromptverseError: If no config is found or it is not valid.
+        PromptverseError: If no config is found or it is not valid, or if ``dir``
+            names a file. A folder that does not exist yet is fine.
     """
-    return load_config(find_config(env.cwd, config, env.environ))
+    project = load_config(find_config(env.cwd, config, env.environ))
+    if project.prompts_dir.exists() and not project.prompts_dir.is_dir():
+        raise PromptverseError(
+            ErrorCode.FIELD,
+            f"{config_label(project.path)}: key 'dir' names a file, not a folder",
+            ["point dir at a folder inside the project"],
+        )
+    return project
 
 
 def name_required(project: Config) -> PromptverseError:
