@@ -1,5 +1,6 @@
 """The add command: create a new prompt with a draft root version."""
 
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -82,6 +83,27 @@ def _parse_inputs(values: Sequence[str]) -> tuple[PromptInput, ...]:
         raise click.BadParameter(str(err), param_hint="--input") from err
 
 
+def _read_stdin() -> str:
+    """Read all of standard input as UTF-8, whatever the locale says.
+
+    ``click.get_text_stream`` is deprecated and goes away in Click 9. Reading the
+    bytes also makes standard input behave like ``--from-file FILE``: a byte order
+    mark is dropped and invalid UTF-8 is a usage error.
+
+    Returns:
+        The text.
+
+    Raises:
+        click.BadParameter: If the input is not valid UTF-8.
+    """
+    try:
+        return sys.stdin.buffer.read().decode("utf-8-sig")
+    except UnicodeDecodeError as err:
+        raise click.BadParameter(
+            f"standard input is not UTF-8: {err}", param_hint="--from-file"
+        ) from err
+
+
 def _read_body(from_file: Path | None, text: str | None) -> str:
     """Pick the body of the new root version.
 
@@ -103,7 +125,7 @@ def _read_body(from_file: Path | None, text: str | None) -> str:
     if from_file is None:
         return TEMPLATE_BODY
     if from_file == STDIN_PATH:
-        return click.get_text_stream("stdin").read()
+        return _read_stdin()
     try:
         return from_file.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as err:
