@@ -84,9 +84,8 @@ def test_every_read_command_agrees_on_the_state_after_the_worked_example(
     listing = json.loads(succeed(tmp_path, "list", "--json"))
     diff = succeed(tmp_path, "diff", "--name", "user_onboarding")
 
-    assert f"{ROOT_ID}  [initial]" in log
-    assert f"{CHILD_ID}  [fix] added examples" in log
-    assert "(tag: prod)" in log
+    assert f"{ROOT_ID} [initial]" in log
+    assert f"{CHILD_ID} (active, head, tag: prod) [fix] added examples" in log
     assert heads.startswith(f"{CHILD_ID}  [fix] added examples")
     assert listing[0]["active"] == CHILD_ID
     assert "+You are an onboarding assistant. Ask the user, with an example:" in diff

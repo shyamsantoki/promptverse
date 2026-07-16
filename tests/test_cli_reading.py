@@ -230,24 +230,23 @@ def test_heads_of_a_prompt_with_no_versions_says_so(tmp_path: Path) -> None:
     assert result.stdout == "No versions.\n"
 
 
-def test_log_draws_the_tree_with_markers(tmp_path: Path) -> None:
-    """Header, a blank line, then the versions with their status and markers."""
+def test_log_draws_the_graph_with_markers(tmp_path: Path) -> None:
+    """Header, a blank line, then the newest version first with its rails."""
     project = forked(tmp_path)
     write = project / "prompts" / "bot" / "TAGS"
     write.write_text(f"prod {SECOND}\n")
 
     result = run_cli(project, "log", "--name", "bot")
 
-    lines = result.stdout.splitlines()
     assert (result.exit_code, result.stderr) == (0, "")
-    assert lines[0] == f"bot   active: {SECOND}"
-    assert lines[1] == ""
-    assert "\u251c\u2500\u2500 " + SECOND in lines[3]
-    assert lines[3].endswith(
-        "sealed 2025-12-04 16:30 UTC  (head) (tag: prod) \u25c0 active"
-    )
-    assert lines[4].startswith("\u2514\u2500\u2500 20251203T090000Z")
-    assert lines[4].endswith("draft  (head)")
+    assert result.stdout.splitlines() == [
+        f"bot   active: {SECOND}",
+        "",
+        "*    20251203T090000Z (head) [fix] a change",
+        f"| *  {SECOND} (active, head, tag: prod) [fix] a change",
+        "|/",
+        f"*    {FIRST} [initial] a change",
+    ]
 
 
 def test_log_says_how_to_activate_when_nothing_is_active(tmp_path: Path) -> None:
@@ -259,21 +258,47 @@ def test_log_says_how_to_activate_when_nothing_is_active(tmp_path: Path) -> None
     assert result.stdout.splitlines()[0] == "bot   active: none (run: prompt upgrade)"
 
 
-def test_log_ascii_replaces_the_box_characters(tmp_path: Path) -> None:
-    """--ascii draws with plus signs and bars."""
-    result = run_cli(forked(tmp_path), "log", "--name", "bot", "--ascii")
+def test_log_graph_is_plain_ascii_on_any_terminal(tmp_path: Path) -> None:
+    """No box characters, so --ascii has nothing to change."""
+    project = forked(tmp_path)
+    env = replace(make_environment(project), stdout_encoding="ascii")
+
+    result = CliRunner().invoke(main, ["log", "--name", "bot"], obj=env)
+
+    assert result.stdout.isascii()
+    assert result.stdout == run_cli(project, "log", "--name", "bot", "--ascii").stdout
+
+
+def test_log_tree_draws_the_tree_from_the_root(tmp_path: Path) -> None:
+    """--tree keeps the box characters, status column and markers at the end."""
+    project = forked(tmp_path)
+    (project / "prompts" / "bot" / "TAGS").write_text(f"prod {SECOND}\n")
+
+    result = run_cli(project, "log", "--name", "bot", "--tree")
+
+    lines = result.stdout.splitlines()
+    assert "\u251c\u2500\u2500 " + SECOND in lines[3]
+    assert lines[3].endswith(
+        "sealed 2025-12-04 16:30 UTC  (head) (tag: prod) \u25c0 active"
+    )
+    assert lines[4].startswith("\u2514\u2500\u2500 20251203T090000Z")
+
+
+def test_log_tree_ascii_replaces_the_box_characters(tmp_path: Path) -> None:
+    """--tree --ascii draws with plus signs and bars."""
+    result = run_cli(forked(tmp_path), "log", "--name", "bot", "--tree", "--ascii")
 
     assert "+-- " in result.stdout
     assert "\u251c" not in result.stdout
     assert "<- active" in result.stdout
 
 
-def test_log_falls_back_to_ascii_when_stdout_is_not_utf8(tmp_path: Path) -> None:
+def test_log_tree_falls_back_to_ascii_when_stdout_is_not_utf8(tmp_path: Path) -> None:
     """The encoding of stdout decides, without any flag."""
     project = forked(tmp_path)
     env = replace(make_environment(project), stdout_encoding="ascii")
 
-    result = CliRunner().invoke(main, ["log", "--name", "bot"], obj=env)
+    result = CliRunner().invoke(main, ["log", "--name", "bot", "--tree"], obj=env)
 
     assert "+-- " in result.stdout
     assert "\u2514" not in result.stdout
@@ -300,14 +325,18 @@ def test_log_json_has_every_version_and_nothing_else_on_stdout(tmp_path: Path) -
     assert document["versions"][0]["children"] == [SECOND, "20251203T090000Z"]
 
 
-def test_log_local_shows_the_sealed_time_in_the_local_zone(tmp_path: Path) -> None:
+def test_log_local_shows_the_times_in_the_local_zone(tmp_path: Path) -> None:
     """--local uses the environment's zone."""
     project = forked(tmp_path)
     env = replace(make_environment(project), zone=timezone(timedelta(hours=2)))
 
-    result = CliRunner().invoke(main, ["log", "--name", "bot", "--local"], obj=env)
+    result = CliRunner().invoke(
+        main, ["log", "--name", "bot", "--long", "--local"], obj=env
+    )
 
-    assert "sealed 2025-12-04 18:30 +02:00" in result.stdout
+    assert "sealed 2025-12-04 18:30 +02:00  created 2025-12-01 12:15 +02:00" in (
+        result.stdout
+    )
 
 
 def diffable(tmp_path: Path) -> Path:

@@ -18,6 +18,7 @@ from promptverse.render import (
     list_to_json,
     log_to_json,
     render_diff,
+    render_graph,
     render_heads,
     render_list,
     render_tree,
@@ -162,7 +163,15 @@ def heads_command(
     "--long", "long", is_flag=True, help="Add each version's time and file path."
 )
 @click.option(
-    "--ascii", "ascii_only", is_flag=True, help="Draw the tree with ASCII characters."
+    "--tree",
+    is_flag=True,
+    help="Draw the tree from the root instead of the graph.",
+)
+@click.option(
+    "--ascii",
+    "ascii_only",
+    is_flag=True,
+    help="With --tree, draw with ASCII characters.",
 )
 @common_options
 @read_options
@@ -171,6 +180,7 @@ def log_command(
     env: Environment,
     name: str | None,
     long: bool,
+    tree: bool,
     ascii_only: bool,
     config: Path | None,
     no_input: bool,
@@ -178,15 +188,17 @@ def log_command(
     as_json: bool,
     local: bool,
 ) -> None:
-    """Draw the version tree of a prompt."""
+    """Draw the versions of a prompt as a graph, newest first."""
     project, state = open_prompt(env, config, name, no_input)
     if as_json:
         emit_json(log_to_json(state))
         return
-    glyphs = choose_glyphs(ascii_only, env.stdout_encoding)
-    click.echo(
-        render_tree(state, zone_for(env, local), glyphs, long=long, base=project.root)
-    )
+    zone = zone_for(env, local)
+    if tree:
+        glyphs = choose_glyphs(ascii_only, env.stdout_encoding)
+        click.echo(render_tree(state, zone, glyphs, long=long, base=project.root))
+    else:
+        click.echo(render_graph(state, zone, long=long, base=project.root))
 
 
 @click.command(name="diff")
