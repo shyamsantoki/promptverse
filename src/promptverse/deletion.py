@@ -13,7 +13,7 @@ from promptverse.graph import (
     descendants,
     describe_version,
 )
-from promptverse.model import Version, version_to_document
+from promptverse.model import ROOT_TYPE, Version, version_to_document
 from promptverse.plan import Change, DeleteFile, Operation, Plan, WriteFile
 from promptverse.pointers import render_active, render_tags
 from promptverse.store import (
@@ -107,7 +107,9 @@ def _reparent(
 ) -> list[str]:
     """Point the children of a deleted version at its parent.
 
-    Seals stay valid, because the parent is not part of the hash.
+    Seals stay valid, because neither the parent nor the type is part of the hash.
+    The only child of a deleted root becomes the new root, so it is given the
+    ``initial`` type that every root has.
 
     Args:
         survivors: The versions that remain. Updated in place.
@@ -119,8 +121,12 @@ def _reparent(
     """
     notes = []
     for kid in children(graph, target.id):
-        survivors[kid] = replace(survivors[kid], parent=target.parent)
+        old_type = survivors[kid].type
+        new_type = old_type if target.parent else ROOT_TYPE
+        survivors[kid] = replace(survivors[kid], parent=target.parent, type=new_type)
         notes.append(f"parent of {kid}: {target.id} -> {target.parent or ROOT_TEXT}")
+        if new_type != old_type:
+            notes.append(f"type of {kid}: {old_type} -> {new_type}")
     return notes
 
 

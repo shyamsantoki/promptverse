@@ -99,6 +99,23 @@ def test_deleting_a_root_with_one_child_promotes_the_child() -> None:
     assert "parent: ROOT\n" in promoted
 
 
+def test_a_promoted_root_becomes_initial_and_keeps_its_seal() -> None:
+    """Every root has the initial type, and the hash does not cover the type."""
+    change = plan_delete(state_of(line()), FIRST, cascade=False)
+
+    assert change.plan.notes[1] == f"type of {SECOND}: fix -> initial"
+    promoted = written(change.plan.operations)[f"{SECOND}.md"]
+    root = version_from_document(SECOND, parse_document(promoted, "v.md"), "v.md")
+    assert (root.type, root.sha256) == ("initial", line()[1].sha256)
+
+
+def test_children_of_a_deleted_non_root_keep_their_type() -> None:
+    """Only a promotion to root changes the type."""
+    change = plan_delete(state_of(line()), SECOND, cascade=False)
+
+    assert change.plan.notes == (f"parent of {THIRD}: {SECOND} -> {FIRST}",)
+
+
 def test_deleting_a_root_with_several_children_lists_them() -> None:
     """E_ROOT_HAS_BRANCHES, with each child described."""
     versions = [*line()[:2], make_version(FOURTH, FIRST, body="Other\n", sealed=True)]
