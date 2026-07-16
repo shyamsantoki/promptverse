@@ -304,11 +304,16 @@ def test_log_tree_falls_back_to_ascii_when_stdout_is_not_utf8(tmp_path: Path) ->
     assert "\u2514" not in result.stdout
 
 
-def test_log_long_adds_the_creation_time_and_the_file_path(tmp_path: Path) -> None:
+def test_log_long_adds_the_state_the_creation_time_and_the_file_path(
+    tmp_path: Path,
+) -> None:
     """Paths are relative to the project root."""
     result = run_cli(forked(tmp_path), "log", "--name", "bot", "--long")
 
-    assert f"created 2025-12-01 10:15 UTC  prompts/bot/{SECOND}.md" in result.stdout
+    assert (
+        f"sealed 2025-12-04 16:30 UTC  created 2025-12-01 10:15 UTC  "
+        f"prompts/bot/{SECOND}.md"
+    ) in result.stdout
 
 
 def test_log_json_has_every_version_and_nothing_else_on_stdout(tmp_path: Path) -> None:
