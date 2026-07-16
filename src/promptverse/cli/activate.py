@@ -1,5 +1,6 @@
 """The upgrade and downgrade commands: move the VERSION pointer."""
 
+import difflib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -15,9 +16,37 @@ from promptverse.config import Config
 from promptverse.graph import build_graph
 from promptverse.moves import resolve_move
 from promptverse.plan import Change, render_plan
+from promptverse.resolve import STEP_PATTERN
 
 # Targets such as -1 look like options, so unknown options are read as arguments.
 CONTEXT = {"ignore_unknown_options": True}
+
+
+def reject_mistyped_option(target: str | None) -> None:
+    """Report a dashed argument that is not a step as the unknown option it is.
+
+    Targets such as ``-1`` start with a dash, so click lets every unknown option
+    through as the target. No tag or ID starts with a dash, so anything else that
+    does is a mistyped flag.
+
+    Args:
+        target: The TARGET argument, or None.
+
+    Raises:
+        click.NoSuchOption: If the target starts with a dash and is not ``-N``.
+            Click's usual message and its closest match are given.
+    """
+    if target is None or not target.startswith("-") or STEP_PATTERN.fullmatch(target):
+        return
+    context = click.get_current_context()
+    known = [
+        flag
+        for param in context.command.params
+        if isinstance(param, click.Option)
+        for flag in param.opts
+    ]
+    close = difflib.get_close_matches(target, known, n=1)
+    raise click.NoSuchOption(target, possibilities=close, ctx=context)
 
 
 def emit_result(result: Change, project: Config, dry_run: bool, quiet: bool) -> None:
@@ -71,6 +100,7 @@ def run_activation(
         dry_run: Whether to print the plan and write nothing.
         quiet: Whether to hide the informational line.
     """
+    reject_mistyped_option(target)
     project = load_project(env, config)
     state = load_prompt(env, project, name, no_input)
     state.ensure_loadable()
