@@ -160,7 +160,7 @@ def heads_command(
 @click.command(name="log")
 @click.option("--name", metavar="NAME", help="The prompt to act on.")
 @click.option(
-    "--long", "long", is_flag=True, help="Add each version's time and file path."
+    "--long", "long", is_flag=True, help="Add each version's state, time and file path."
 )
 @click.option(
     "--tree",
