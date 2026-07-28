@@ -453,3 +453,38 @@ These are warnings, which only fail the run with `--strict`:
 | `W_TAG_DRAFT` | A tag points at a draft. |
 | `W_UNKNOWN_KEY` | A key the tool does not know in a config or front matter. |
 | `W_STRAY_FILE`, `W_STALE_TEMP` | A file in a prompt folder the tool does not use, or a temporary file left by an interrupted write. |
+
+## Configuration
+
+The project is configured by a `prompts.toml` file, which `prompt init` writes. The same keys
+can instead sit under a `[tool.promptverse]` table in `pyproject.toml`.
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `format_version` | yes | The file format version. This release reads and writes `1`. A larger number stops every command with `E_FORMAT_TOO_NEW` and asks you to upgrade promptverse. |
+| `dir` | yes | The prompts directory, relative to the folder that holds the config file. It must stay inside that folder. A folder that does not exist yet is fine, and one that is a file is an error. |
+| `types` | no | The values `--type` accepts. Each is a lower case letter followed by up to 23 letters, digits, `_` or `-`, and `initial` is reserved for roots. The default is `fix`, `feature`, `refactor` and `chore`. |
+| `default_type` | no | The type `update` uses when `--type` is left out. It must be one of `types`. The default is `fix`. |
+
+Unknown keys are kept and reported by `validate` as a warning.
+
+**Finding the config.** The first match wins:
+
+1. the file given with `--config`;
+2. the file named by the `PROMPTVERSE_CONFIG` environment variable;
+3. a search from the current folder up to the root of the file system, where each folder is
+   checked for `prompts.toml` first, then for a `pyproject.toml` that has a `[tool.promptverse]`
+   table.
+
+A relative path from 1 or 2 is taken from the current folder. Because `dir` is relative to the
+config file, every command works the same from any subfolder of the project. If nothing is found
+the error is `E_NO_CONFIG` with a hint to run `prompt init`.
+
+### Environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `PROMPTVERSE_CONFIG` | The config file to use, as with `--config`. The option wins over the variable. |
+| `PROMPTVERSE_NO_INPUT` | Set to `1` to never ask a question, as with `--no-input`. |
+| `NO_COLOR` | Set to anything to turn color off. |
+| `PROMPTVERSE_FAKE_NOW` | A fixed time in version ID format. It exists for tests. |
