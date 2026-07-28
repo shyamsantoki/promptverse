@@ -58,3 +58,56 @@ so `$${name}` is plain text, and a bare `$name` is plain text too.
 
 **Type.** The kind of change a version makes, such as `fix` or `feature`. The root has the
 type `initial`. The other types come from the configuration.
+
+## Files on disk
+
+```text
+prompts.toml                 project configuration, found by walking up from the current folder
+<prompts dir>/
+  <name>/
+    PROMPT.md                description, inputs, outputs and the changelog
+    VERSION                  the ID of the active version, empty when none is active
+    TAGS                     one "<tag> <version-id>" line per tag, sorted by tag (optional)
+    <version-id>.md          one file per version
+```
+
+Text files are UTF-8 with `\n` line endings. A file written with `\r\n` or a byte order mark is
+read correctly and is not rewritten unless a command changes it.
+
+### Version file
+
+YAML front matter between two `---` lines, one blank line, then the prompt text.
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `type` | yes | `initial` for the root, otherwise one of the configured types. |
+| `message` | yes | One line of 1 to 200 characters saying what the version changes. |
+| `parent` | yes | The parent's ID, or `ROOT` for the root. |
+| `config` | no | A mapping of settings that travel with the prompt, such as a model name. Values must be JSON compatible. It is copied into every new draft. |
+| `sha256` | when sealed | Hash of the body and the config. |
+| `sealed_at` | when sealed | When the version was sealed, as an ID-format timestamp. |
+
+The hash covers only the body and the config. Changing `parent` or `type`, which delete does when
+it reparents or promotes a version, therefore does not break a seal. A sealed version needs both
+`sha256` and `sealed_at`, and one without the other is an error. Unknown keys are kept and
+reported as a warning.
+
+### PROMPT.md
+
+YAML front matter, then a changelog between two marker lines.
+
+| Key | Meaning |
+| --- | --- |
+| `name` | Display name. It may differ from the folder name and is not changed by `rename`. |
+| `purpose` | What the prompt is for (optional). |
+| `inputs` | The placeholders the text expects, each with a `name` and an optional `description`. |
+| `outputs` | A list of what the prompt produces (optional). |
+
+The changelog sits between `<!-- changelog:start -->` and `<!-- changelog:end -->`, with one line
+per version in ID order: `<parent or ROOT> -> <id> (<time>) [<type>]: <message>`. The tool
+regenerates only that region and never adds markers to a file that lacks them.
+
+### VERSION and TAGS
+
+`VERSION` holds one ID and a newline, or nothing. `TAGS` holds one `<tag> <version-id>` line per
+tag, sorted by tag. The file is removed when the last tag is removed.
