@@ -177,3 +177,63 @@ prints its findings on stdout.
 | 2 | Bad usage: an unknown command or option, or a missing argument. |
 
 Only `diff` uses color, and only when stdout is a terminal.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| [`init`](#prompt-init) | Create `prompts.toml` and the prompts directory. |
+| [`add`](#prompt-add) | Create a prompt with a draft first version. |
+| [`update`](#prompt-update) | Create a draft version derived from another one. |
+| [`delete`](#prompt-delete) | Delete a version, or a version and everything below it. |
+| [`destroy`](#prompt-destroy) | Remove a whole prompt. |
+| [`upgrade`](#prompt-upgrade-and-prompt-downgrade) | Activate a newer version. |
+| [`downgrade`](#prompt-upgrade-and-prompt-downgrade) | Activate an older version. |
+| [`seal`](#prompt-seal) | Lock a version without activating it. |
+| [`list`](#prompt-list) | List the prompts with their counts. |
+| [`current`](#prompt-current) | Print the active version ID. |
+| [`heads`](#prompt-heads) | List the tip of every branch. |
+| [`log`](#prompt-log) | Draw the version graph. |
+| [`diff`](#prompt-diff) | Compare two versions. |
+| [`tag`](#prompt-tag) | Name versions: `set`, `rm` and `list`. |
+| [`rename`](#prompt-rename) | Rename a prompt's folder. |
+| [`sync`](#prompt-sync) | Regenerate the changelog in `PROMPT.md`. |
+| [`validate`](#prompt-validate) | Check the configuration and every prompt. |
+
+### prompt init
+
+`prompt init [--dir PATH] [--force]`
+
+Creates `prompts.toml` in the current folder and the prompts directory it names, and prints the
+two `.gitignore` lines to add for the tool's temporary files. The command never edits
+`.gitignore`. An existing prompts directory and the files in it are left alone.
+
+- `--dir PATH` is the prompts directory, relative to the current folder. It defaults to
+  `prompts`, and an interactive run asks for it. It must be a folder inside the project: an
+  absolute path, a path that climbs out with `..` and the project folder itself are refused.
+  `./prompts/` and `a/../b` are stored as `prompts` and `b`.
+- `--force` overwrites an existing `prompts.toml`. Without it an existing file is
+  `E_CONFIG_EXISTS`.
+- If a parent folder already has a config, the command still creates a new project and says so
+  on stderr.
+
+### prompt add
+
+`prompt add [--name NAME] [--title TEXT] [--description TEXT] [--input NAME[:DESC]]...
+[--output TEXT]... [-m MESSAGE] [--from-file FILE | --text TEXT] [--activate]`
+
+Creates a prompt: its folder, a `PROMPT.md`, an empty `VERSION` and a draft root version of type
+`initial`. An interactive run asks for whatever was not given: the name, the title (default: the
+name with `_` and `-` replaced by spaces), the description, each input, each output and the
+message. A script has to give `--name`; the title defaults to the name and the rest are empty.
+
+- `--input NAME[:DESC]` declares a placeholder. `--input` and `--output` can be repeated.
+- `-m` is the message of the root version, one line of 1 to 200 characters. The default is
+  `Initial version`.
+- `--text` or `--from-file` gives the prompt text, and giving both is a usage error.
+  `--from-file -` reads standard input, and either source must be valid UTF-8. A missing final
+  newline is added. With neither, the root holds a template line that has to be replaced.
+- `--activate` seals the root and makes it active in the same step. It runs the checks of
+  `upgrade`, so the template text and an empty body are refused. Placeholders in the text that are
+  not declared as inputs are a warning.
+- A prompt that already exists is `E_PROMPT_EXISTS`.
