@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Shyam Santoki" }]
 keywords = ["llm", "prompt", "prompts", "version-control", "prompt-engineering"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
