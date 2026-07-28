@@ -11,7 +11,12 @@ from promptverse.activation import Command, plan_activation
 from promptverse.apply import apply_plan
 from promptverse.cli.env import Environment
 from promptverse.cli.options import common_options, mutating_options
-from promptverse.cli.project import emit_warning, load_project, load_prompt
+from promptverse.cli.project import (
+    dry_run_text,
+    emit_warning,
+    load_project,
+    load_prompt,
+)
 from promptverse.config import Config
 from promptverse.graph import build_graph
 from promptverse.moves import resolve_move
@@ -68,8 +73,7 @@ def emit_result(result: Change, project: Config, dry_run: bool, quiet: bool) -> 
         click.echo(result.summary)
         return
     if dry_run:
-        click.echo(result.summary)
-        click.echo(render_plan(result.plan, project.root))
+        click.echo(dry_run_text(result.summary, render_plan(result.plan, project.root)))
         return
     apply_plan(result.plan, project.prompts_dir)
     if not quiet:

@@ -9,6 +9,7 @@ from promptverse.cli.env import Environment
 from promptverse.cli.options import common_options, confirm_options, mutating_options
 from promptverse.cli.project import (
     confirm,
+    dry_run_text,
     emit_warning,
     load_project,
     load_prompt,
@@ -57,7 +58,7 @@ def delete_command(
         emit_warning(warning)
     shown = render_plan(change.plan, project.root)
     if dry_run:
-        click.echo(f"{change.summary}\n{shown}")
+        click.echo(dry_run_text(change.summary, shown))
         return
     confirm(env, yes, no_input, [*shown.splitlines(), UNDO_WARNING])
     apply_plan(change.plan, project.prompts_dir)

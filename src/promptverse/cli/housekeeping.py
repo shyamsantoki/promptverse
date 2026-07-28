@@ -10,6 +10,7 @@ from promptverse.cli.env import Environment
 from promptverse.cli.options import common_options, confirm_options, mutating_options
 from promptverse.cli.project import (
     confirm_by_name,
+    dry_run_text,
     load_project,
     load_prompt,
     require_name,
@@ -91,7 +92,7 @@ def destroy_command(
     change = plan_destroy(project.prompts_dir, chosen)
     shown = render_plan(change.plan, project.root)
     if dry_run:
-        click.echo(f"{change.summary}\n{shown}")
+        click.echo(dry_run_text(change.summary, shown))
         return
     confirm_by_name(env, yes, no_input, chosen, shown.splitlines())
     apply_plan(change.plan, project.prompts_dir)

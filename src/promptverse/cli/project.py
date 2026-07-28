@@ -188,6 +188,25 @@ def confirm(env: Environment, yes: bool, no_input: bool, details: list[str]) -> 
     click.confirm("Proceed?", default=False, abort=True)
 
 
+DRY_RUN_MARK = "(dry run)"
+
+
+def dry_run_text(summary: str, shown_plan: str) -> str:
+    """Join the summary line of a dry run to its plan.
+
+    The summary is written in the past tense, as it is after a real change, so it
+    is marked, and nothing reads like it already happened.
+
+    Args:
+        summary: The summary line of the planned change.
+        shown_plan: The rendered plan.
+
+    Returns:
+        ``(dry run) <summary>``, a newline, then the plan.
+    """
+    return f"{DRY_RUN_MARK} {summary}\n{shown_plan}"
+
+
 def emit_warning(warning: str) -> None:
     """Print a warning to stderr, adding ``warning: `` when it has no prefix.
 
