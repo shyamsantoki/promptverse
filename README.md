@@ -529,3 +529,23 @@ Deleting a version cannot be undone by the tool. Git is the way back.
   is a link leading outside the prompts directory is refused with `E_PATH_ESCAPE`.
 - **Read-only commands.** `list`, `current`, `heads`, `log`, `diff` and `validate` never write.
   A file that cannot be read is reported as a warning and the rest is still shown.
+
+## Development
+
+The project uses [uv](https://docs.astral.sh/uv/) and needs Python 3.12 or newer.
+
+```console
+uv sync
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+```
+
+The tests need 80% coverage, which `pytest` enforces. `mypy` runs in strict mode. A
+`pre-commit` configuration runs the formatter and the checks before each commit.
+
+The package is in `src/promptverse`. The modules that decide things, such as `graph`, `graphlog`,
+`resolve`, `frontmatter`, `hashing`, `changelog` and `validate`, take data in and return data
+out. Files are read and written in a few places only (`store`, `apply` and `config`), and the
+commands in `cli` are thin layers over them.
