@@ -416,3 +416,40 @@ or after editing a version header by hand. Only the region between the markers c
 text around it is kept. With nothing to change it prints `changelog up to date`. Without markers
 nothing is written and a warning says so. A missing `PROMPT.md` or broken front matter is an
 error.
+
+### prompt validate
+
+`prompt validate [--name NAME] [--strict] [--json]`
+
+Checks the configuration and every prompt, or one with `--name`, without changing anything. Every
+finding is one line on stdout, `error[CODE] <path>: message` or `warning[CODE] <path>: message`,
+or `No problems found.` The status is 1 if there is any error, and with `--strict` also if there
+is any warning. `--json` prints `{"ok": bool, "problems": [...]}`, where each problem has
+`prompt`, `code`, `severity`, `path` and `message`.
+
+A file is checked until its first fault, so a version with two problems shows one at a time.
+These errors make the status 1:
+
+| Code | Meaning |
+| --- | --- |
+| `E_FRONTMATTER`, `E_FIELD` | A file has broken front matter, or a missing or wrongly typed field. |
+| `E_BAD_VERSION_ID` | A file is named like a version but not a real UTC date and time. |
+| `E_ROOT_COUNT`, `E_PARENT_MISSING`, `E_CYCLE` | The tree does not have exactly one root, a parent does not exist, or parents form a loop. |
+| `E_ACTIVE_MISSING`, `E_ACTIVE_UNSEALED` | `VERSION` names a missing version or a draft. |
+| `E_SEAL_PARTIAL`, `E_SEAL_MISMATCH` | Only one of the two seal fields is present, or a sealed version's text no longer matches its hash. |
+| `E_CONFIG_VALUE` | A `config:` value is not JSON compatible, such as a YAML date. |
+| `E_TAGS_FORMAT`, `E_TAG_MISSING` | `TAGS` is malformed, or a tag points at a version that does not exist. |
+| `E_PROMPT_MD_MISSING` | A prompt has no `PROMPT.md`. |
+
+These are warnings, which only fail the run with `--strict`:
+
+| Code | Meaning |
+| --- | --- |
+| `W_NO_ACTIVE` | Nothing is active yet. |
+| `W_UNEDITED_COPY` | A draft is identical to its parent. |
+| `W_ID_ORDER` | A version's ID is not later than its parent's, usually a wrong clock. |
+| `W_UNDECLARED_INPUT`, `W_UNUSED_INPUT` | The active text uses a placeholder that is not declared, or a declared input is not used. |
+| `W_CHANGELOG_MARKERS`, `W_CHANGELOG_STALE` | The changelog markers are missing, or the region differs from what `sync` would write. |
+| `W_TAG_DRAFT` | A tag points at a draft. |
+| `W_UNKNOWN_KEY` | A key the tool does not know in a config or front matter. |
+| `W_STRAY_FILE`, `W_STALE_TEMP` | A file in a prompt folder the tool does not use, or a temporary file left by an interrupted write. |
