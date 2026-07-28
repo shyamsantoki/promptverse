@@ -321,3 +321,62 @@ it live. The target is a plain target, and an interactive run asks for it. Seali
 version says so and changes nothing. `--force` seals an unedited copy of its parent, and it
 re-seals a version whose text was edited after sealing, which is the repair for
 `E_SEAL_MISMATCH`. Repairing the active version prints a warning, because the live text changed.
+
+### prompt list
+
+`prompt list [--json] [--local]`
+
+One row per prompt, sorted by name: the active version, the number of versions, drafts and heads,
+and the time of the latest version. A prompt with no versions shows `0` and a dash. `--json`
+prints an array of objects.
+
+### prompt current
+
+`prompt current [--name NAME] [--json]`
+
+Prints the active version ID and nothing else, so it can be used in scripts. With no active
+version it prints `no active version` on stderr and exits 1. `--json` prints the prompt name and
+the version.
+
+### prompt heads
+
+`prompt heads [--name NAME] [--json]`
+
+Lists the tip of every branch, ordered by ID: the ID, the type and message, whether it is a draft
+or sealed, and `(active)` where it applies. `--json` prints an array of `id`, `type`, `message`,
+`sealed`, `sealed_at` and `active`.
+
+### prompt log
+
+`prompt log [--name NAME] [--long] [--tree] [--ascii] [--json] [--local]`
+
+Draws the versions as a graph in the style of `git log --graph`: newest first, every version
+above its parent, with one column for each branch that is still open. A fork opens a second
+column and a join line closes it, so a long chain stays in one column. The first line is the
+prompt name and its active ID, then a blank line, then one row per version:
+
+```text
+<graph>  <id> (<markers>) [<type>] <message>
+```
+
+The markers are `active`, `head` and `tag: <name>` for each tag, in that order, and the
+brackets are left out when none apply.
+
+- `--long` adds `sealed <time>` or `draft`, the creation time taken from the ID, and the file
+  path to each version row. `--local` shows those times in the local zone.
+- `--tree` draws the tree from the root instead, with children in ID order, the status column and
+  the markers at the end of the row. `--ascii` replaces its box characters with `+--` and `<-`,
+  and it is chosen by itself when stdout cannot show UTF-8. The graph is plain ASCII already.
+- `--json` prints the same document for both views: the name, the active ID and every version
+  with its parent, children, type, message, seal, tags, `is_head` and `is_active`.
+
+### prompt diff
+
+`prompt diff [--name NAME] [--from A] [--to B] [--exit-code]`
+
+Shows how the body and the config of two versions differ, as a unified diff with a header that
+names both versions. `--to` defaults to the active version and `--from` to the parent of `--to`.
+Any two versions can be compared, whatever branch they are on. Equal versions print
+`No differences.` With `--exit-code` the status is 1 when they differ and 0 when they do not.
+Without an active version and without `--to`, or with the root as `--to` and no `--from`, the
+command asks for more information. Color is used only on a terminal.
