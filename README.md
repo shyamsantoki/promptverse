@@ -280,3 +280,44 @@ Removes the whole prompt folder, with its versions, tags and `PROMPT.md`. `--nam
 required, even when only one prompt exists. The plan lists every file in the folder and marks the
 ones the tool does not manage. An interactive run asks you to type the exact prompt name, and a
 script needs `-y`. Other prompts are untouched, and a damaged prompt can be destroyed.
+
+### prompt upgrade and prompt downgrade
+
+`prompt upgrade [TARGET] [--name NAME] [--force]`
+`prompt downgrade [TARGET] [--name NAME] [--force]`
+
+These two move the `VERSION` pointer and are the only commands that choose what is live.
+`upgrade` goes to a newer version, meaning a descendant of the active one. `downgrade` goes to
+an older one, meaning an ancestor. A target on another branch is `E_NOT_RELATED`, and a
+target in the wrong direction is `E_WRONG_DIRECTION`. To switch branches, downgrade to the common
+parent and upgrade from there.
+
+| Command | Default | Relative targets |
+| --- | --- | --- |
+| `upgrade` | `head` | `head` is the single branch tip reachable from the active version. `+N` follows N child links. |
+| `downgrade` | `-1` | `-N` follows N parent links. `base` is the root. |
+
+A relative target that cannot be followed is an error: `E_AT_ROOT` past the root, `E_NO_CHILD` at
+a tip, and `E_MULTIPLE_HEADS` or `E_MULTIPLE_CHILDREN` when there is more than one way to go.
+Their hints list the candidates, and an explicit ID or tag always works. Moving to the version
+that is already active changes nothing.
+
+Activating a draft seals it first, and the seal and the new `VERSION` are written together.
+Ancestors of the target are not sealed. Before a draft is activated the command refuses:
+
+- text that is still the template, with `E_UNEDITED_TEMPLATE`, which `--force` does not override;
+- an empty body, with `E_EMPTY_BODY`;
+- a body and config identical to the parent's, with `E_UNEDITED_COPY`, which `--force` allows.
+
+A sealed target whose text no longer matches its hash is refused with `E_SEAL_MISMATCH`.
+Placeholders in the text that are not declared as inputs are a warning.
+
+### prompt seal
+
+`prompt seal --version TARGET [--name NAME] [--force]`
+
+Seals a version without touching `VERSION`, so CI or an author can lock a version without making
+it live. The target is a plain target, and an interactive run asks for it. Sealing a sealed
+version says so and changes nothing. `--force` seals an unedited copy of its parent, and it
+re-seals a version whose text was edited after sealing, which is the repair for
+`E_SEAL_MISMATCH`. Repairing the active version prints a warning, because the live text changed.
