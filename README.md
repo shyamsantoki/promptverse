@@ -549,3 +549,7 @@ The package is in `src/promptverse`. The modules that decide things, such as `gr
 `resolve`, `frontmatter`, `hashing`, `changelog` and `validate`, take data in and return data
 out. Files are read and written in a few places only (`store`, `apply` and `config`), and the
 commands in `cli` are thin layers over them.
+
+## License
+
+promptverse is released under the MIT license. See the `LICENSE` file.
