@@ -237,3 +237,46 @@ message. A script has to give `--name`; the title defaults to the name and the r
   `upgrade`, so the template text and an empty body are refused. Placeholders in the text that are
   not declared as inputs are a warning.
 - A prompt that already exists is `E_PROMPT_EXISTS`.
+
+### prompt update
+
+`prompt update [--name NAME] -m MESSAGE [--type TYPE] [--version PARENT] [-y]`
+
+Creates a draft version that starts as a copy of another version, body and config. The parent is
+the active version, or `--version PARENT`, which can be any version of the prompt, a draft or one
+on another branch. The active version does not change. Without an active version, `--version` is
+required.
+
+- `-m MESSAGE` is required, one line of 1 to 200 characters. An interactive run asks for it.
+- `--type TYPE` must be one of the configured types and cannot be `initial`. The default is
+  `default_type` from the configuration.
+- If the prompt already has drafts, the command lists them and asks for confirmation, because a
+  new draft starts another line of work. A script needs `-y`.
+- The changelog in `PROMPT.md` gets a line for the new version.
+
+### prompt delete
+
+`prompt delete [--name NAME] --version TARGET [--cascade] [-y]`
+
+Deletes one version file and repairs everything that pointed at it, in one atomic step. The plan
+is shown first and confirmed unless `-y` is given. Git is the only way back.
+
+- The children of the deleted version are given its parent, and their seals stay valid.
+- If the active version is deleted, `VERSION` moves to the nearest sealed ancestor that survives,
+  or becomes empty when there is none.
+- Tags that pointed at deleted versions are removed.
+- The changelog is regenerated.
+- `--cascade` deletes the version and everything derived from it, and reparents nothing.
+- A root with exactly one child can be deleted. The child becomes the new root and gets the type
+  `initial`. A root with several children is `E_ROOT_HAS_BRANCHES`, a root with `--cascade` is
+  `E_ROOT_CASCADE`, and the only version of a prompt is `E_LAST_VERSION`. The last two point
+  to `destroy`.
+
+### prompt destroy
+
+`prompt destroy --name NAME [-y]`
+
+Removes the whole prompt folder, with its versions, tags and `PROMPT.md`. `--name` is always
+required, even when only one prompt exists. The plan lists every file in the folder and marks the
+ones the tool does not manage. An interactive run asks you to type the exact prompt name, and a
+script needs `-y`. Other prompts are untouched, and a damaged prompt can be destroyed.
