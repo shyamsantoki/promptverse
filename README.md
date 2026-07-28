@@ -380,3 +380,39 @@ Any two versions can be compared, whatever branch they are on. Equal versions pr
 `No differences.` With `--exit-code` the status is 1 when they differ and 0 when they do not.
 Without an active version and without `--to`, or with the root as `--to` and no `--from`, the
 command asks for more information. Color is used only on a terminal.
+
+### prompt tag
+
+`prompt tag set TAG [--version TARGET] [--name NAME]`
+`prompt tag rm TAG [--name NAME]`
+`prompt tag list [--name NAME] [--json]`
+
+Tags are stored in the `TAGS` file of the prompt.
+
+- `set` points TAG at a version, creating the tag or moving it. `--version` defaults to the
+  active version, and it takes any plain target, including another tag. Setting a tag where it
+  already points changes nothing.
+- `rm` removes a tag and says where it pointed. An unknown tag is `E_TAG_NOT_FOUND`, and the
+  hint lists the tags that exist.
+- `list` prints each tag, sorted, with the version it points at. `--json` prints an array.
+- A bad or reserved tag name is `E_TAGS_FORMAT`. Tagging a draft is allowed, and `validate` warns
+  about it.
+
+### prompt rename
+
+`prompt rename --name OLD --to NEW`
+
+Renames the prompt's folder and nothing else. No file inside mentions the folder name, so
+versions, tags and `VERSION` stay as they are, and so does the display name in `PROMPT.md`. A
+warning reminds you to update the code and config that refer to the old name. A name that is
+taken is `E_PROMPT_EXISTS`.
+
+### prompt sync
+
+`prompt sync [--name NAME]`
+
+Regenerates the changelog region of `PROMPT.md` from the version files. Use it after a git merge
+or after editing a version header by hand. Only the region between the markers changes, and
+text around it is kept. With nothing to change it prints `changelog up to date`. Without markers
+nothing is written and a warning says so. A missing `PROMPT.md` or broken front matter is an
+error.
