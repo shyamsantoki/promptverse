@@ -488,3 +488,44 @@ the error is `E_NO_CONFIG` with a hint to run `prompt init`.
 | `PROMPTVERSE_NO_INPUT` | Set to `1` to never ask a question, as with `--no-input`. |
 | `NO_COLOR` | Set to anything to turn color off. |
 | `PROMPTVERSE_FAKE_NOW` | A fixed time in version ID format. It exists for tests. |
+
+## Working with git
+
+Commit `prompts.toml` and the prompts directory like any other source. Add the two lines that
+`prompt init` prints to `.gitignore`, so the temporary files of an interrupted write are never
+committed:
+
+```text
+.promptverse-tmp-*
+.promptverse-bak-*
+```
+
+A fresh clone is a complete setup. Nothing has to be initialized, because every command reads
+only these files.
+
+A new version is a new file with a unique name, so two branches that each add a version do not
+conflict on it. A merge can conflict in two files that both branches changed: the changelog
+region of `PROMPT.md` and `VERSION`. To resolve it, take the changelog from either side and run
+`prompt sync`, which rebuilds it from the version files. Then keep one version ID in `VERSION`
+and remove the conflict markers. `prompt validate` reports a `VERSION` that still holds markers.
+
+Deleting a version cannot be undone by the tool. Git is the way back.
+
+## Safety
+
+- **Atomic writes.** A command that changes several files, such as an upgrade that seals a draft
+  and moves `VERSION`, writes them as one operation. New content goes to temporary files, the
+  originals are moved aside, and everything is moved into place. If any step fails, the steps
+  are undone and the command reports `E_WRITE_FAILED`. A process killed in between can leave
+  `.promptverse-tmp-*` or `.promptverse-bak-*` files. `validate` warns about them and nothing
+  deletes them for you.
+- **Refusals change nothing.** A command that is refused leaves the files as they were, and a
+  dry run prints its plan and writes nothing.
+- **Seals.** The `sha256` covers the body and the config, so an edit to a version that is live is
+  found by `validate` and refused by `upgrade`, `downgrade` and `seal` until you repair it
+  deliberately with `seal --force`.
+- **Paths.** Prompt names, tag names and version targets are checked against their patterns
+  before any path is built, so `../x` and `a/b` never reach the file system. A prompt folder that
+  is a link leading outside the prompts directory is refused with `E_PATH_ESCAPE`.
+- **Read-only commands.** `list`, `current`, `heads`, `log`, `diff` and `validate` never write.
+  A file that cannot be read is reported as a warning and the rest is still shown.
