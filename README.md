@@ -111,3 +111,69 @@ regenerates only that region and never adds markers to a file that lacks them.
 
 `VERSION` holds one ID and a newline, or nothing. `TAGS` holds one `<tag> <version-id>` line per
 tag, sorted by tag. The file is removed when the last tag is removed.
+
+## Using the command line
+
+### Shared options
+
+Options go after the subcommand name, as in `prompt delete --yes`.
+
+| Option | Commands | Meaning |
+| --- | --- | --- |
+| `--name NAME` | all but `init`, `list` | The prompt to act on. `validate` checks every prompt without it. |
+| `--config FILE` | all | Use this config file instead of searching for one. |
+| `--no-input` | all | Never ask a question. A missing value is an error. |
+| `--no-color` | all | Do not color output. The `NO_COLOR` variable does the same. |
+| `--dry-run` | commands that write | Print what would change, as a plan, and write nothing. A summary line is marked `(dry run)`. |
+| `-q`, `--quiet` | commands that write | Do not print informational lines. |
+| `-y`, `--yes` | `update`, `delete`, `destroy` | Skip the confirmation. |
+| `--json` | `list`, `current`, `heads`, `log`, `validate` | Print JSON and nothing else on stdout. |
+| `--local` | `list`, `log` | Show times in the local time zone. The default is UTC. |
+
+`prompt --version` prints the version of the tool. It is unrelated to the per-command
+`--version TARGET` option, which names a prompt version.
+
+### Choosing the prompt
+
+With `--name`, that prompt is used, and a missing one is `E_PROMPT_NOT_FOUND` with the names
+that exist. Without it, a terminal and exactly one prompt means that prompt is used, and a note
+`Using prompt 'x'` goes to stderr. Anything else is `E_NAME_REQUIRED`, listing the prompts.
+`destroy` never guesses: it always needs `--name`.
+
+### Version targets
+
+Wherever a command takes a version, it resolves the text in this order and stops at the first
+match:
+
+1. A relative token, only where the command allows it. `upgrade` takes `head` and `+N`.
+   `downgrade` takes `base` and `-N`. N is a positive integer.
+2. An exact version ID. A trailing `.md` is dropped, so a pasted file name works.
+3. A tag.
+4. A unique prefix of one version ID. A prefix that matches several is `E_AMBIGUOUS_TARGET`
+   with the candidates listed. Prefixes usually need 9 or more characters.
+5. Otherwise `E_VERSION_NOT_FOUND`.
+
+On `upgrade` and `downgrade`, an argument that starts with a dash and is not `-N` is reported
+as an unknown option.
+
+### Questions and confirmations
+
+A run is interactive when stdin is a terminal and neither `--no-input` nor
+`PROMPTVERSE_NO_INPUT=1` is set. Then missing values are asked for, and commands that remove
+things show their plan and ask `Proceed? [y/N]`. Otherwise nothing is asked: a missing value is
+`E_MISSING_OPTION` and a needed confirmation is `E_CONFIRMATION_REQUIRED`, unless `--yes` is
+given. Declining or interrupting a question aborts with exit status 1.
+
+### Output and exit status
+
+Results go to stdout. Errors and warnings go to stderr as `error[E_CODE]: message`, with
+indented `hint:` lines, or `warning: ...`. With `--json`, stdout holds only JSON. `validate`
+prints its findings on stdout.
+
+| Status | Meaning |
+| --- | --- |
+| 0 | Success, including a command that had nothing to do and a `validate` with only warnings. |
+| 1 | A domain error: a refused operation, an invalid state, `validate` errors, or `current` with no active version. |
+| 2 | Bad usage: an unknown command or option, or a missing argument. |
+
+Only `diff` uses color, and only when stdout is a terminal.
