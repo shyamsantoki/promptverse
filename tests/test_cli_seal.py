@@ -150,6 +150,8 @@ def test_seal_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None
     result = run_cli(project, "seal", "--version", FIRST, "--name", "bot", "--dry-run")
 
     assert result.stdout == (
-        f"seal: {FIRST} (sealed)\nPlanned changes:\n  change prompts/bot/{FIRST}.md\n"
+        f"(dry run) seal: {FIRST} (sealed)\n"
+        "Planned changes:\n"
+        f"  change prompts/bot/{FIRST}.md\n"
     )
     assert bot_file(project, f"{FIRST}.md") == before

@@ -103,7 +103,7 @@ def test_destroy_dry_run_prints_the_plan_and_removes_nothing(tmp_path: Path) -> 
 
     assert result.exit_code == 0
     assert result.stdout.startswith(
-        "destroyed bot\nPlanned changes:\n  delete directory prompts/bot\n"
+        "(dry run) destroyed bot\nPlanned changes:\n  delete directory prompts/bot\n"
     )
     assert bot_dir(project).is_dir()
 

@@ -150,7 +150,7 @@ def test_downgrade_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) ->
     result = run_cli(project, "downgrade", "--name", "bot", "--dry-run")
 
     assert result.stdout == (
-        f"downgrade: {THIRD} -> {SECOND}\n"
+        f"(dry run) downgrade: {THIRD} -> {SECOND}\n"
         "Planned changes:\n"
         "  change prompts/bot/VERSION\n"
     )

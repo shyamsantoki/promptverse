@@ -119,7 +119,7 @@ def test_rename_dry_run_prints_the_plan_and_moves_nothing(tmp_path: Path) -> Non
     result = run_cli(project, "rename", "--name", "bot", "--to", "helper", "--dry-run")
 
     assert result.stdout == (
-        "renamed bot -> helper\n"
+        "(dry run) renamed bot -> helper\n"
         "Planned changes:\n"
         "  rename prompts/bot -> prompts/helper\n"
     )
@@ -200,9 +200,10 @@ def test_sync_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> None
 
     result = run_cli(project, "sync", "--name", "bot", "--dry-run")
 
-    assert (
-        result.stdout
-        == "changelog updated\nPlanned changes:\n  change prompts/bot/PROMPT.md\n"
+    assert result.stdout == (
+        "(dry run) changelog updated\n"
+        "Planned changes:\n"
+        "  change prompts/bot/PROMPT.md\n"
     )
     assert path.read_text() == before
 

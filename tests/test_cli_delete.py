@@ -197,7 +197,7 @@ def test_delete_dry_run_prints_the_plan_and_changes_nothing(tmp_path: Path) -> N
     )
 
     assert result.exit_code == 0
-    assert result.stdout.startswith(f"deleted {SECOND}\nPlanned changes:\n")
+    assert result.stdout.startswith(f"(dry run) deleted {SECOND}\nPlanned changes:\n")
     assert f"  delete prompts/bot/{SECOND}.md\n" in result.stdout
     assert exists(project, SECOND)
 
