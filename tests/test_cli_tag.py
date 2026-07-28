@@ -99,7 +99,9 @@ def test_tag_set_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> N
     result = run_cli(project, "tag", "set", "prod", "--name", "bot", "--dry-run")
 
     assert result.stdout == (
-        f"tagged prod: {SECOND}\nPlanned changes:\n  create prompts/bot/TAGS\n"
+        f"(dry run) tagged prod: {SECOND}\n"
+        "Planned changes:\n"
+        "  create prompts/bot/TAGS\n"
     )
     assert not tags_path(project).exists()
 

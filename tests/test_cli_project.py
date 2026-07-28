@@ -11,6 +11,7 @@ from promptverse.cli.project import (
     choose_prompt,
     confirm,
     confirm_by_name,
+    dry_run_text,
     emit_warning,
     load_project,
     load_prompt,
@@ -351,3 +352,10 @@ def test_confirm_by_name_needs_the_exact_name_on_a_terminal(
 
     assert ("went ahead" in result.output) is goes_ahead
     assert (result.exit_code == 0) is goes_ahead
+
+
+def test_dry_run_text_marks_the_summary_and_keeps_the_plan_below() -> None:
+    """The past tense summary is marked, so a preview does not read as a result."""
+    assert dry_run_text("destroyed bot", "Planned changes:\n  delete x") == (
+        "(dry run) destroyed bot\nPlanned changes:\n  delete x"
+    )

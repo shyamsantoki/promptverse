@@ -86,7 +86,7 @@ def test_upgrade_dry_run_prints_the_plan_and_writes_nothing(tmp_path: Path) -> N
     result = run_cli(project, "upgrade", "--name", "bot", "--dry-run")
 
     assert result.stdout == (
-        f"upgrade: none -> {FIRST} (sealed)\n"
+        f"(dry run) upgrade: none -> {FIRST} (sealed)\n"
         "Planned changes:\n"
         f"  change prompts/bot/{FIRST}.md\n"
         "  change prompts/bot/VERSION\n"
