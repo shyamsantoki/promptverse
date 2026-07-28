@@ -4,6 +4,20 @@ version = "0.1.0"
 description = "Version control system for LLM prompts"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Shyam Santoki" }]
+keywords = ["llm", "prompt", "prompts", "version-control", "prompt-engineering"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Version Control",
+    "Typing :: Typed",
+]
 dependencies = [
     "click>=8.3.2",
     "pyyaml>=6.0.3",
@@ -17,7 +31,7 @@ requires = ["hatchling>=1.29.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/README.md"]
+include = ["/src", "/tests", "/README.md", "/LICENSE"]
 
 [dependency-groups]
 dev = [
