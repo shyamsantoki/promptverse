@@ -300,7 +300,7 @@ def _describe_failure(cause: OSError, prompts_dir: Path) -> str:
     folder = Path(str(cause.filename)).parent
     if folder.is_relative_to(prompts_dir.parent):
         folder = folder.relative_to(prompts_dir.parent)
-    return f"{reason} in {folder}"
+    return f"{reason} in {folder.as_posix()}"
 
 
 def _write_failed(
