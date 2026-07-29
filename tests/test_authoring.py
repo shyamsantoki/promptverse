@@ -64,7 +64,7 @@ def test_plan_init_refuses_to_overwrite_a_config_without_force() -> None:
         init_plan(config_exists=True)
 
     assert caught.value.code is ErrorCode.CONFIG_EXISTS
-    assert caught.value.message == "prompts.toml already exists in /project"
+    assert caught.value.message == f"prompts.toml already exists in {ROOT}"
     assert caught.value.hints == ("use --force to overwrite it",)
 
 
