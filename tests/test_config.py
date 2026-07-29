@@ -1,13 +1,14 @@
 """Tests for reading and checking the project configuration."""
 
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 import pytest
 
 from promptverse.config import (
     config_label,
     find_config,
+    is_anchored,
     load_config,
     parse_config,
     read_toml,
@@ -105,6 +106,27 @@ def test_parse_config_joins_dir_to_the_folder_holding_the_config(
 def test_root_is_the_folder_holding_the_config_file() -> None:
     """Paths in the project are built from this folder."""
     assert parse_config(valid(), CONFIG_PATH).root == Path("/project")
+
+
+@pytest.mark.parametrize(
+    ("path", "anchored"),
+    [
+        (PurePosixPath("/etc"), True),
+        (PureWindowsPath("/etc"), True),
+        (PureWindowsPath("\\etc"), True),
+        (PureWindowsPath("C:/x"), True),
+        (PureWindowsPath("C:x"), True),
+        (PureWindowsPath("//server/share/x"), True),
+        (PurePosixPath("prompts"), False),
+        (PureWindowsPath("a/b"), False),
+        (PureWindowsPath(".."), False),
+    ],
+)
+def test_a_path_with_a_root_or_a_drive_is_anchored_on_either_platform(
+    path: PurePath, anchored: bool
+) -> None:
+    """On Windows /etc has no drive, so is_absolute alone would let it through."""
+    assert is_anchored(path) is anchored
 
 
 @pytest.mark.parametrize(
