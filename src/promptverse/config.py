@@ -122,6 +122,22 @@ def _fold_parts(relative: PurePath) -> list[str] | None:
     return parts
 
 
+def is_anchored(path: PurePath) -> bool:
+    """Tell whether a path starts at a drive or at a root.
+
+    ``is_absolute`` is not enough on Windows, where ``/etc`` has a root but no drive
+    and so counts as relative. Joined to a project folder it would land on the root
+    of that folder's drive.
+
+    Args:
+        path: The path to look at.
+
+    Returns:
+        True if it names a drive or a root, which is never inside a project.
+    """
+    return bool(path.drive or path.root)
+
+
 def resolve_dir(value: str, root: Path, label: str) -> Path:
     """Join a ``dir`` value to the project root and keep it inside.
 
@@ -137,11 +153,11 @@ def resolve_dir(value: str, root: Path, label: str) -> Path:
         The prompts directory, with ``.`` and ``..`` parts folded away.
 
     Raises:
-        PromptverseError: With ``E_DIR_OUTSIDE_PROJECT`` if the path is absolute or
-            climbs out of the root.
+        PromptverseError: With ``E_DIR_OUTSIDE_PROJECT`` if the path is anchored at a
+            drive or a root, or climbs out of the project.
     """
     relative = PurePath(value)
-    parts = None if relative.is_absolute() or relative.drive else _fold_parts(relative)
+    parts = None if is_anchored(relative) else _fold_parts(relative)
     if parts is None:
         raise PromptverseError(
             ErrorCode.DIR_OUTSIDE_PROJECT,
