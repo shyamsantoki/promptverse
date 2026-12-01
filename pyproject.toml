@@ -1,5 +1,5 @@
 [project]
-name = "promptverse"
+name = "promptverse-py"
 version = "0.1.0"
 description = "Version control system for LLM prompts"
 readme = "README.md"
@@ -34,6 +34,10 @@ prompt = "promptverse.cli:main"
 [build-system]
 requires = ["hatchling>=1.29.0"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# The package folder is promptverse, which no longer matches the project name.
+packages = ["src/promptverse"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/README.md", "/LICENSE"]

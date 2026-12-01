@@ -15,7 +15,7 @@ def test_version_flag_prints_the_installed_version() -> None:
     result = CliRunner().invoke(main, ["--version"])
 
     assert result.exit_code == 0
-    assert result.output.strip() == f"prompt, version {version('promptverse')}"
+    assert result.output.strip() == f"prompt, version {version('promptverse-py')}"
 
 
 def test_help_describes_the_tool() -> None:
