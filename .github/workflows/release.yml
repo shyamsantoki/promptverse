@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/promptverse
+      url: https://test.pypi.org/p/promptverse-py
     permissions:
       id-token: write
     steps:
@@ -75,7 +75,7 @@ jobs:
     # The environment can require a reviewer, so a tag alone never publishes.
     environment:
       name: pypi
-      url: https://pypi.org/p/promptverse
+      url: https://pypi.org/p/promptverse-py
     permissions:
       id-token: write
     steps:

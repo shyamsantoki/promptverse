@@ -18,10 +18,18 @@ not part of this release.
 promptverse needs Python 3.12 or newer. It depends on `click` and `pyyaml`.
 
 ```console
-pip install promptverse
+pip install promptverse-py
 ```
 
-The package installs one command, `prompt`. Check it with `prompt --version`.
+For a command line tool, an isolated install keeps it out of your projects:
+
+```console
+uv tool install promptverse-py
+pipx install promptverse-py
+```
+
+The package installs one command, `prompt`. Check it with `prompt --version`. The name on PyPI
+is `promptverse-py`, and the Python package inside it is `promptverse`.
 
 ## Concepts
 
@@ -461,7 +469,7 @@ can instead sit under a `[tool.promptverse]` table in `pyproject.toml`.
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `format_version` | yes | The file format version. This release reads and writes `1`. A larger number stops every command with `E_FORMAT_TOO_NEW` and asks you to upgrade promptverse. |
+| `format_version` | yes | The file format version. This release reads and writes `1`. A larger number stops every command with `E_FORMAT_TOO_NEW` and asks you to upgrade promptverse-py. |
 | `dir` | yes | The prompts directory, relative to the folder that holds the config file. It must stay inside that folder. A folder that does not exist yet is fine, and one that is a file is an error. |
 | `types` | no | The values `--type` accepts. Each is a lower case letter followed by up to 23 letters, digits, `_` or `-`, and `initial` is reserved for roots. The default is `fix`, `feature`, `refactor` and `chore`. |
 | `default_type` | no | The type `update` uses when `--type` is left out. It must be one of `types`. The default is `fix`. |

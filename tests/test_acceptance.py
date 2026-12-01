@@ -159,7 +159,7 @@ def test_a_config_from_a_newer_format_is_refused_by_every_command(
 
     assert all(result.exit_code == 1 for result in results)
     assert all("error[E_FORMAT_TOO_NEW]" in result.stderr for result in results)
-    assert all("hint: upgrade promptverse" in result.stderr for result in results)
+    assert all("hint: upgrade promptverse-py" in result.stderr for result in results)
 
 
 def test_the_config_option_and_the_environment_variable_pick_a_config(

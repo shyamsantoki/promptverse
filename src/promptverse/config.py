@@ -97,7 +97,7 @@ def _read_format_version(data: Mapping[str, object], label: str) -> int:
             ErrorCode.FORMAT_TOO_NEW,
             f"{label}: format_version {value} is newer than this promptverse "
             f"supports ({SUPPORTED_FORMAT_VERSION})",
-            ["upgrade promptverse"],
+            ["upgrade promptverse-py"],
         )
     return value
 

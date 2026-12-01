@@ -81,7 +81,7 @@ def test_parse_config_refuses_a_format_newer_than_supported() -> None:
     assert caught.value.message == (
         "prompts.toml: format_version 99 is newer than this promptverse supports (1)"
     )
-    assert caught.value.hints == ("upgrade promptverse",)
+    assert caught.value.hints == ("upgrade promptverse-py",)
 
 
 @pytest.mark.parametrize(

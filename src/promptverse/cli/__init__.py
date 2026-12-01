@@ -23,7 +23,7 @@ from promptverse.cli.validating import validate_command
 
 
 @click.group(cls=PromptverseGroup)
-@click.version_option(package_name="promptverse", prog_name="prompt")
+@click.version_option(package_name="promptverse-py", prog_name="prompt")
 @click.pass_context
 def main(ctx: click.Context) -> None:
     """Version-control LLM prompts stored as plain files in a git repository."""
